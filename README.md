@@ -1,0 +1,80 @@
+# DETOUR
+
+DETOUR traces single papyrus sheets through a CT scan of a rolled scroll. It reads a surface prediction (where a model thinks papyrus is) and writes each sheet as a surface that VC3D can open.
+
+Where two sheets touch, a tracer can slide from one onto the other and never notice. DETOUR scores every step by how likely it is to change sheet, takes the safer way round a contact, and keeps a point only if its own sheet reaches it more cheaply than any neighbour does. It then traces the sheet again from 12 of its own points and refuses the result if they disagree.
+
+With `--stack` the sheets also check each other. Two sheets keep the same number of layers between them for as long as neither slides, so a point is kept only where the count to a neighbour is the usual one. On eight areas of PHerc. MAN B with public reference layers this took the wrong share from 3.6% to 2.3% and cost 5% of the right area. In no area did it raise the wrong share, and in half of them it changed little.
+
+## Results
+
+![A level cut through PHerc. 175A, and the same cut with the traced sheets](docs/unread_scroll_level_cut.jpg)
+
+Scan and surface prediction: Vesuvius Challenge open data.
+
+- **PHerc. MAN B, 70 starts beside contacts:** 7.7% of DETOUR's area was on the wrong layer, against 21.9% for `vc_grow_seg_from_seed` on its default settings from the same starts. Both kept about the same right area (19.2 and 20.5 cm²). DETOUR refused 13 of the 70 starts. Two of the four areas were used for tuning; on the other two it was 6.8% against 31.5%.
+- **PHerc. 175A, unread:** 186 joined sheets, 675 cm² in all, the largest 12.8 cm². `vc_render_tifxyz` and the VC3D import code take every one. No reference exists for this scroll, so the share on the wrong layer is not known.
+
+## Install
+
+```bash
+pip install .
+```
+
+Python 3.10 or newer. No GPU is needed.
+
+## Trace a sheet
+
+```bash
+detour https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANBp/representations/predictions/surfaces/20251216152116-surface-20260413222639-surface-m7-L2-th0.2.zarr \
+    --scan https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANBp/volumes/20251216152116-2.399um-0.2m-78keV-masked.zarr \
+    --seed 1703 1695 2181 --stack --voxel-um 9.596 -o sheets
+```
+
+This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute and a half on four CPU cores. The seed is a point on a sheet, as x y z in voxels of the prediction. Pick a clear spot, away from contacts. Each sheet goes to its own folder with `x.tif`, `y.tif`, `z.tif` (the tifxyz format), a `score.tif` that shows how clearly the sheet won each point, and `meta.json`, whose id is a real UUID, as VC3D's importer requires.
+
+| Option | What it does |
+|---|---|
+| `--stack` | traces every sheet that crosses the ray through the first seed, drops points where two of them coincide or cross, and keeps only points that a neighbouring sheet confirms |
+| `--keep-unconfirmed` | with `--stack`, also keeps the points that no neighbour confirms |
+| `--jobs 4` | with `--stack`, traces four sheets at once |
+| `--size Z Y X` or `--box Z0 Z1 Y0 Y1 X0 X1` | sets the region; the default is 512 by 1024 by 1024 voxels around the seed |
+| `--axis umbilicus.json` | uses a known scroll axis; without it a centre is fitted to the sheets |
+| `--scan URL` | reads the CT scan too: leaves out surfaces that only follow the edge of the scan's mask, and writes `flat.tif`, the sheet laid flat, so you can check its fibres |
+| `--coords 4` | seeds and output are in the full scan's voxels, 4 times finer than the prediction |
+| `--margin -0.5` | keeps only points won more clearly |
+| `--bridge 0` | leaves small holes open |
+| `--no-grow` | stays in one window around the seed |
+| `--keep-refused` | also writes sheets that failed the self-check |
+
+## Join blocks
+
+A large region is traced block by block. Write each block to its own folder, let neighbouring blocks overlap by about 100 voxels, and join them:
+
+```bash
+detour-join block1 block2 block3 --voxel-um 9.596 -o joined
+```
+
+Two pieces are joined only where at least 30 of their points meet, 80% of those lie on the same layer, and no other piece comes close. Two pieces of one block are always different sheets, so a join that would bring them together is refused. Each joined sheet is laid flat as a whole, so its grid stays even however the sheet bends, and is written as one surface. An overlap is counted once, and points where two pieces disagree or where the grid would bridge a gap are left out. `joins.json` lists every join and what it rests on.
+
+From Python:
+
+```python
+from detour import Prediction, trace
+sheet, = trace(Prediction("prediction.zarr"), [(x, y, z)], ((z0, z1), (y0, y1), (x0, x1)))
+sheet.points      # rows x columns x (x, y, z), NaN where nothing was kept
+```
+
+## Limits
+
+- It can only follow what the surface prediction shows. Large holes in the prediction stay holes.
+- It fails near the ends of a scroll, where the sheets break up.
+- The self-check catches many bad starts, not all of them, and a neighbour can confirm a wrong point if both are wrong together.
+- A join does not repair a trace that changed sheet inside its block; it carries the mistake along.
+- A sheet that folds back on itself crosses a ray twice, and only one crossing is kept.
+
+## Tests
+
+```bash
+pip install -e ".[test]" && pytest
+```

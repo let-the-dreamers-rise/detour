@@ -1,0 +1,493 @@
+import http.client
+import json
+import os
+import urllib.error
+import uuid
+
+import numcodecs
+import numpy as np
+import pytest
+import scipy.sparse as sp
+import tifffile
+from scipy.sparse.csgraph import dijkstra
+
+from detour import Prediction, join, trace, tracer
+from detour.axis import Axis, fit_axis
+from detour.cli import main
+from detour.links import link_risk
+from detour.tifxyz import write_tifxyz
+from detour.tracer import MARGIN, Crossings, Window
+
+BOX = ((0, 192), (0, 512), (0, 512))
+CENTRE = (256.0, -400.0)
+RADII = 520 + 16 * np.arange(10)
+
+
+def sheet_radius(k, angle, z):
+    """Sheet k of a rolled stack. Sheets 4 and 5 are pressed together in a patch in the middle."""
+    r = RADII[k] + 5 * np.sin(6 * angle) + 0.02 * z
+    if k in (4, 5):
+        press = np.exp(-(((angle - np.pi / 2) / 0.08) ** 2) - ((z - 96) / 30) ** 2)
+        r = r + (6.5 if k == 4 else -6.5) * press
+    return r
+
+
+def write_zarr(folder, box, chunk=64):
+    shape = [b for _, b in box]
+    codec = numcodecs.Blosc(cname="zstd", clevel=1)
+    for level in (0, 1):
+        f = 2**level
+        z, y, x = np.meshgrid(*[np.arange(0, n, f) for n in shape], indexing="ij", sparse=True)
+        r, a = np.hypot(x - CENTRE[0], y - CENTRE[1]), np.arctan2(y - CENTRE[1], x - CENTRE[0])
+        vol = np.zeros(np.broadcast_shapes(z.shape, r.shape), "u1")
+        for k in range(len(RADII)):
+            vol |= (np.abs(r - sheet_radius(k, a, z)) < 2.2).astype("u1")
+        vol *= 255
+        os.makedirs(f"{folder}/{level}", exist_ok=True)
+        meta = {"zarr_format": 2, "shape": vol.shape, "chunks": [chunk] * 3, "dtype": "|u1", "order": "C", "filters": None}
+        meta |= {"compressor": codec.get_config(), "fill_value": 0, "dimension_separator": "/"}
+        with open(f"{folder}/{level}/.zarray", "w") as h:
+            json.dump(meta, h)
+        for i in np.ndindex(*[-(-n // chunk) for n in vol.shape]):
+            block = vol[tuple(slice(c * chunk, (c + 1) * chunk) for c in i)]
+            if not block.any():
+                continue
+            full = np.zeros([chunk] * 3, "u1")
+            full[tuple(slice(n) for n in block.shape)] = block
+            path = f"{folder}/{level}/" + "/".join(map(str, i))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as h:
+                h.write(codec.encode(full))
+
+
+@pytest.fixture(scope="session")
+def zarr(tmp_path_factory):
+    folder = str(tmp_path_factory.mktemp("prediction"))
+    write_zarr(folder, BOX)
+    return folder
+
+
+def write_scan(folder, prediction, fill):
+    """A one-level scan of the prediction's shape whose voxels are `fill`(z, y, x)."""
+    z, y, x = np.meshgrid(*[np.arange(n) for n in prediction.shape], indexing="ij", sparse=True)
+    vol = np.broadcast_to(fill(z, y, x), prediction.shape).astype("u1")
+    os.makedirs(f"{folder}/0/0/0")
+    meta = {"zarr_format": 2, "shape": vol.shape, "chunks": vol.shape, "dtype": "|u1", "order": "C", "filters": None}
+    with open(f"{folder}/0/.zarray", "w") as h:
+        json.dump(meta | {"compressor": None, "fill_value": 0, "dimension_separator": "/"}, h)
+    with open(f"{folder}/0/0/0/0", "wb") as h:
+        h.write(vol.tobytes())
+
+
+def on_sheet(k, angle=np.pi / 2 + 0.15, z=96):
+    r = sheet_radius(k, angle, z)
+    return [CENTRE[0] + r * np.cos(angle), CENTRE[1] + r * np.sin(angle), z]
+
+
+def nearest_sheet(p):
+    a = np.arctan2(p[:, 1] - CENTRE[1], p[:, 0] - CENTRE[0])
+    d = np.abs([np.hypot(p[:, 0] - CENTRE[0], p[:, 1] - CENTRE[1]) - sheet_radius(k, a, p[:, 2]) for k in range(len(RADII))])
+    return d.argmin(0), d.min(0)
+
+
+AXIS = Axis([0.0], [CENTRE[0]], [CENTRE[1]], "test")
+
+
+def test_model_matches_the_trained_one():
+    ref = np.load(os.path.join(os.path.dirname(__file__), "risk_reference.npz"))
+    assert np.abs(link_risk(ref["X"]) - ref["p"]).max() < 1e-12
+
+
+@pytest.mark.parametrize("scale", [0.004, 0.1, 6.0])
+def test_path_costs_equal_those_of_dijkstra(scale):
+    rng, n = np.random.default_rng(3), 4000
+    a, b = np.sort(rng.integers(0, n, (2, 9000)), axis=0)
+    a, b = np.unique(np.c_[a, b][a != b], axis=0).T
+    graph = sp.csr_matrix((rng.exponential(scale, len(a)) + 1e-6, (a, b)), (n, n))
+    both = (graph + graph.T).tocsr()
+    for starts in ([7], [7, 7, 900, 3999]):
+        found = tracer._path_costs(both.indptr, both.indices, both.data, np.array(starts), 14.0)
+        assert np.array_equal(found, dijkstra(graph, directed=False, indices=starts, min_only=True, limit=14.0))
+    assert np.isinf(tracer._path_costs(both.indptr, both.indices, both.data, np.array([], int), 14.0)).all()
+
+
+def test_box_reads_equal_the_whole_volume(zarr):
+    p = Prediction(zarr)
+    whole = p.read(0, tuple((0, n) for n in p.shape))
+    box = ((50, 131), (100, 257), (-9, 77))
+    part = p.read(0, box)
+    assert part.shape == (81, 157, 86)
+    assert not part[:, :, :9].any()
+    np.testing.assert_array_equal(part[:, :, 9:], whole[50:131, 100:257, :77])
+    assert part.any()
+
+
+def test_a_dropped_download_is_tried_again_and_a_missing_chunk_is_empty(zarr, monkeypatch):
+    calls = {}
+
+    def urlopen(url, timeout):
+        calls[url] = calls.get(url, 0) + 1
+        file = url.replace("https://store", zarr)
+        if not os.path.exists(file):
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        if calls[url] == 1:
+            raise http.client.IncompleteRead(b"x", 10)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("detour.volume.time.sleep", lambda s: None)
+    box = ((0, 100), (0, 200), (0, 200))
+    np.testing.assert_array_equal(Prediction("https://store").read(0, box), Prediction(zarr).read(0, box))
+    assert max(calls.values()) == 2
+
+
+@pytest.mark.parametrize("k", [4, 5])
+def test_trace_stays_on_its_sheet_across_a_contact(zarr, k):
+    (s,) = trace(Prediction(zarr), [on_sheet(k)], BOX, AXIS)
+    p = s.points[np.isfinite(s.points[..., 0])]
+    owner, far = nearest_sheet(p)
+    # inside the pressed patch the two sheets are under 5 voxels apart, so only points outside it have one owner
+    a = np.arctan2(p[:, 1] - CENTRE[1], p[:, 0] - CENTRE[0])
+    clear = np.abs(sheet_radius(5, a, p[:, 2]) - sheet_radius(4, a, p[:, 2])) > 6
+    assert (owner[clear] == k).mean() > 0.995
+    assert np.median(far) < 1.5
+    left = p[:, 0] < CENTRE[0] - 120
+    assert left.sum() > 200, "the trace never got past the contact"
+
+
+def test_stack_gives_no_point_to_two_sheets(zarr):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    sheets = c.stack(c.nearest(on_sheet(2)), bridge=0)
+    assert len(sheets) == len(RADII)
+    kept = np.concatenate([(np.round(s.points[np.isfinite(s.radius)], 3)) for s in sheets])
+    assert len(np.unique(kept, axis=0)) == len(kept)
+    for k, s in enumerate(sheets):
+        owner, _ = nearest_sheet(s.points[np.isfinite(s.radius)])
+        assert (owner == k).mean() > 0.97
+
+
+def test_stack_drops_points_where_two_sheets_change_places(zarr, monkeypatch):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    start = c.nearest(on_sheet(2))
+    before = c.stack(start, bridge=0)
+    patch = (slice(0, 8), slice(None))
+    original = Crossings.sheet
+
+    def jumped(self, node, **options):
+        s = original(self, node, **options)
+        for k, other in ((2, 3), (3, 2)):
+            if np.array_equal(s.seed, before[k].seed):
+                s.radius[patch] = before[other].radius[patch]
+        return s
+
+    monkeypatch.setattr(Crossings, "sheet", jumped)
+    after = c.stack(start, bridge=0)
+    crossed = np.isfinite(before[2].radius[patch] - before[3].radius[patch])
+    assert crossed.sum() > 100
+    for k in (2, 3):
+        assert not np.isfinite(after[k].radius[patch][crossed]).any()
+        assert np.isfinite(after[k].radius[8:]).sum() == np.isfinite(before[k].radius[8:]).sum()
+    assert np.array_equal(after[0].radius, before[0].radius, equal_nan=True)
+
+
+def test_stack_drops_a_jump_that_no_neighbour_confirms(zarr, monkeypatch):
+    """Sheet 2 slides onto sheet 3 where sheet 3 itself was not traced, so the two never coincide."""
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    start = c.nearest(on_sheet(2))
+    before = c.stack(start, bridge=0)
+    patch = (slice(0, 8), slice(None))
+    original = Crossings.sheet
+
+    def jumped(self, node, **options):
+        s = original(self, node, **options)
+        if np.array_equal(s.seed, before[2].seed):
+            s.radius[patch] = before[3].radius[patch]
+        if np.array_equal(s.seed, before[3].seed):
+            s.radius[patch] = np.nan
+        return s
+
+    monkeypatch.setattr(Crossings, "sheet", jumped)
+    loose, strict = (c.stack(start, bridge=0, confirm=k) for k in (False, True))
+    assert np.isfinite(loose[2].radius[patch]).sum() > 100
+    assert np.isfinite(strict[2].radius[:6]).sum() == 0
+    assert np.isfinite(strict[2].radius[12:]).sum() > 0.95 * np.isfinite(loose[2].radius[12:]).sum()
+    assert np.isfinite(strict[7].radius).sum() > 0.95 * np.isfinite(loose[7].radius).sum()
+
+
+def test_jobs_do_not_change_the_result(zarr):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    start = c.nearest(on_sheet(2))
+    for a, b in zip(c.stack(start), c.stack(start, jobs=2), strict=True):
+        assert np.array_equal(a.points, b.points, equal_nan=True) and a.support == b.support
+
+
+def test_a_split_sheet_is_not_its_own_rival(zarr):
+    """A sheet predicted as two skins 3 voxels apart must still be traced."""
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    n = c.nearest(on_sheet(2))
+    w = Window(c, (0, 0), (c.rows, c.cols))
+    twin = n + 1
+    w.r = w.r.copy()
+    w.r[twin] = w.r[n] + 3.0
+    k, s = w.contest(n)
+    assert (s <= MARGIN).sum() > 0.5 * len(k)
+
+
+def test_a_trace_the_repeats_do_not_confirm_is_refused(zarr, monkeypatch):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    n = c.nearest(on_sheet(2))
+    assert not c.sheet(n).refused
+    real = Window.contest
+
+    def disagree(self, start):
+        k, s = real(self, start)
+        return (k, s) if self.nodes[start] == n else (k[:0], s[:0])
+
+    monkeypatch.setattr(Window, "contest", disagree)
+    s = c.sheet(n)
+    assert s.refused and not np.isfinite(s.radius).any()
+
+
+def test_growing_reaches_past_one_window_and_stays_on_the_sheet(zarr, monkeypatch):
+    monkeypatch.setattr(tracer, "WINDOW", (96.0, 200.0))
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    n = c.nearest(on_sheet(4))
+    one, grown = c.sheet(n, grow=False, bridge=0), c.sheet(n, bridge=0)
+    assert grown.windows > 6
+    assert np.isfinite(grown.radius).sum() > 3 * np.isfinite(one.radius).sum()
+    p = grown.points[np.isfinite(grown.radius)]
+    a = np.arctan2(p[:, 1] - CENTRE[1], p[:, 0] - CENTRE[0])
+    clear = np.abs(sheet_radius(5, a, p[:, 2]) - sheet_radius(4, a, p[:, 2])) > 6
+    assert (nearest_sheet(p)[0][clear] == 4).mean() > 0.995
+
+
+def test_margin_trades_area_for_safety(zarr):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    n = c.nearest(on_sheet(4))
+    loose, strict = (np.isfinite(c.sheet(n, margin=m, bridge=0, check=False).radius) for m in (MARGIN, -0.5))
+    assert 0 < strict.sum() < loose.sum()
+    assert not (strict & ~loose).any()
+
+
+def test_fitted_axis_faces_the_sheets(zarr):
+    mask = Prediction(zarr).read(1, tuple((a // 2, b // 2) for a, b in BOX))
+    axis, error = fit_axis(mask, BOX)
+    assert error < 8
+    assert abs(axis.x[0] - CENTRE[0]) < 200
+
+
+def test_cli_writes_a_surface_that_lies_on_the_sheet(zarr, tmp_path, capsys):
+    seed = [str(4 * v) for v in on_sheet(3)]
+    out = tmp_path / "out"
+    args = [zarr, "-o", str(out), "--seed", *seed, "--box", "0", "192", "0", "512", "0", "512", "--coords", "4", "--voxel-um", "2.4"]
+    assert main(args) == 0
+    x, y, z = (tifffile.imread(out / "sheet_000" / f"{c}.tif") for c in "xyz")
+    ok = x > 0
+    assert x.dtype == np.float32 and x.shape == y.shape == z.shape and ok.sum() > 500
+    p = np.c_[x[ok], y[ok], z[ok]] / 4
+    owner, far = nearest_sheet(p)
+    assert (owner == 3).mean() > 0.995 and np.median(far) < 1.5
+    meta = json.loads((out / "sheet_000" / "meta.json").read_text())
+    assert str(uuid.UUID(meta["uuid"])) == meta["uuid"] and meta["name"] == "sheet_000"  # VC3D refuses any other id
+    q = np.where(ok[..., None], np.stack([x, y, z], -1), np.nan)
+    spacing = np.nanmedian(np.linalg.norm(np.diff(q, axis=1), axis=-1))
+    assert spacing == pytest.approx(1 / meta["scale"][0], rel=0.1)
+    quads = np.isfinite(q[1:, 1:, 0] + q[:-1, 1:, 0] + q[1:, :-1, 0] + q[:-1, :-1, 0]).sum()
+    assert meta["area_vx2"] == pytest.approx(quads / meta["scale"][0] ** 2, rel=0.15)
+    assert "cm2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        (["--seed", "5", "5", "5", "--box", "0", "192", "0", "512", "0", "512"], "nearest is"),
+        (["--seed", "5", "5", "9000"], "outside the prediction"),
+        ([], "start point"),
+    ],
+)
+def test_cli_explains_bad_starts(zarr, tmp_path, capsys, extra, message):
+    assert main([zarr, "-o", str(tmp_path / "o"), *extra]) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_missing_prediction_is_explained(tmp_path, capsys):
+    assert main([str(tmp_path / "nothing"), "-o", str(tmp_path / "o"), "--seed", "1", "1", "1"]) == 1
+    assert "version 2" in capsys.readouterr().err
+
+
+def test_scan_gives_a_flat_image_and_drops_the_mask_edge(zarr, tmp_path, capsys):
+    """Sheet 3 is papyrus with stripes along z; the scan is blank from sheet 6 outwards, so sheet 6 is only the mask's edge."""
+
+    def fill(z, y, x):
+        r, a = np.hypot(x - CENTRE[0], y - CENTRE[1]), np.arctan2(y - CENTRE[1], x - CENTRE[0])
+        return np.where(r < sheet_radius(6, a, z) + 3, 100 + 60 * (z // 16 % 2), 0)
+
+    write_scan(tmp_path / "scan", Prediction(zarr), fill)
+    seeds = [{"xyz": on_sheet(k), "name": f"s{k}"} for k in (3, 6)]
+    (tmp_path / "seeds.json").write_text(json.dumps(seeds))
+    out = tmp_path / "out"
+    assert main([zarr, "-o", str(out), "--seeds", str(tmp_path / "seeds.json"), "--box", "0", "192", "0", "512", "0", "512", "--scan", str(tmp_path / "scan")]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["s3"]
+    assert "mask" in capsys.readouterr().err
+    flat = tifffile.imread(out / "s3" / "flat.tif")
+    x = tifffile.imread(out / "s3" / "x.tif")
+    assert flat.shape == tuple(n * 8 for n in x.shape)  # VC3D refuses anything but a whole multiple
+    line = np.array([np.median(r[r > 0]) for r in flat[4:140]])
+    assert (np.abs(np.diff(line)) > 60).sum() in range(6, 28)
+    assert line.max() > 200 and line.min() < 50
+
+
+def test_scan_of_another_size_is_refused(zarr, tmp_path, capsys):
+    other = tmp_path / "other"
+    os.makedirs(other / "0")
+    (other / "0" / ".zarray").write_text(json.dumps({"shape": [10, 10, 10]}))
+    seed = [str(v) for v in on_sheet(3)]
+    assert main([zarr, "-o", str(tmp_path / "o"), "--seed", *seed, "--scan", str(other)]) == 1
+    assert "shape" in capsys.readouterr().err
+
+
+def test_a_spike_is_removed(zarr):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    n = c.nearest(on_sheet(2))
+    k, _, _ = Window(c, (0, 0), (c.rows, c.cols)).checked(n, MARGIN, False)
+    chosen, score = np.full(c.rows * c.cols, -1), np.zeros(c.rows * c.cols)
+    chosen[c.cell[k]] = k
+    cell = 12 * c.cols + c.cols // 2
+    chosen[cell] = c.column(chosen[cell])[-1]
+    sheet = c._finish(n, chosen, score, 0)
+    assert np.isnan(sheet.radius.ravel()[cell])
+    assert np.isfinite(sheet.radius).sum() >= len(k) - 5
+
+
+def write_block(folder, zarr, z, sheets=(2, 4, 5, 7)):
+    """Trace some sheets in one slab of the stack and write them as `detour -o` does."""
+    for k in sheets:
+        (s,) = trace(Prediction(zarr), [on_sheet(k, z=sum(z) // 2)], (z, *BOX[1:]), AXIS)
+        write_tifxyz(s, os.path.join(folder, f"sheet_{k}"))
+    return folder
+
+
+def test_join_puts_the_halves_of_each_sheet_together(zarr, tmp_path, capsys):
+    low = write_block(str(tmp_path / "low"), zarr, (0, 96))
+    high = write_block(str(tmp_path / "high"), zarr, (96, 192))
+    assert join.main([low, high, "-o", str(tmp_path / "out")]) == 0
+    report = json.loads((tmp_path / "out" / "joins.json").read_text())
+    names = sorted(sorted(os.path.basename(p) for p in s["pieces"]) for s in report["sheets"])
+    assert names == [[f"sheet_{k}"] * 2 for k in (2, 4, 5, 7)] and not report["refused"]
+    for s in report["sheets"]:
+        k = int(s["pieces"][0][-1])
+        joined, parts = join.load_piece(str(tmp_path / "out" / s["name"])), [join.load_piece(p) for p in s["pieces"]]
+        p = joined.points[np.isfinite(joined.points[..., 0])]
+        which, off = nearest_sheet(p)
+        assert (which == k).mean() > 0.99 and np.median(off) < 1
+        assert np.nanmin(joined.points[..., 2]) < 20 and np.nanmax(joined.points[..., 2]) > 172
+        assert s["area_vx2"] == pytest.approx(sum(join.surface_area(q.points) for q in parts), rel=0.08)
+
+
+def test_join_counts_an_overlap_once(zarr, tmp_path):
+    a = write_block(str(tmp_path / "a"), zarr, (0, 128), sheets=(2,))
+    b = write_block(str(tmp_path / "b"), zarr, (64, 192), sheets=(2,))
+    whole = write_block(str(tmp_path / "whole"), zarr, (0, 192), sheets=(2,))
+    assert join.main([a, b, "-o", str(tmp_path / "out")]) == 0
+    (s,) = json.loads((tmp_path / "out" / "joins.json").read_text())["sheets"]
+    assert s["area_vx2"] == pytest.approx(join.surface_area(join.load_piece(f"{whole}/sheet_2").points), rel=0.05)
+
+
+def test_join_leaves_out_an_overlap_where_the_pieces_disagree(zarr, tmp_path):
+    a = join.load_piece(write_block(str(tmp_path / "a"), zarr, (0, 128), sheets=(2,)) + "/sheet_2")
+    b = join.load_piece(write_block(str(tmp_path / "b"), zarr, (64, 192), sheets=(2,)) + "/sheet_2")
+    jumped = b.points[..., 2] < 112
+    b.points[jumped, :2] += 16 * np.array([np.cos(np.pi / 2), np.sin(np.pi / 2)])
+    b = join.Piece("b", "b", b.points, 1.0, "")
+    z = join.merge([a, b])[..., 2]
+    low, disputed, high = (((z > k) & (z < k + 24)).sum() for k in (20, 82, 130))
+    assert disputed < 0.1 * min(low, high) and min(low, high) > 0.8 * max(low, high)
+
+
+def test_join_trusts_the_inside_of_a_piece_over_the_rim_of_another():
+    angle, z = np.meshgrid(np.pi / 2 + np.arange(-25, 26) * 8 / 600, np.arange(0, 160, 8.0))
+
+    def piece(name, cols, bend=0):
+        r = 600 + bend * (np.arange(cols.stop - cols.start) < 1)
+        p = np.dstack([r * np.cos(angle[:, cols]), r * np.sin(angle[:, cols]), z[:, cols]])
+        return join.Piece(name, name, p, 1.0, "")
+
+    whole = join.merge([piece("a", slice(0, 30)), piece("b", slice(20, 51), bend=9)])
+    r = np.hypot(whole[..., 0], whole[..., 1])
+    assert np.isfinite(r).mean() > 0.97 and np.nanmax(np.abs(r - 600)) < 1
+
+
+def test_join_leaves_no_stripes_where_the_pieces_are_sampled_coarsely():
+    angle, z = np.meshgrid(np.pi / 2 + np.arange(-25, 26) * 30 / 600, np.arange(0, 320, 8.0))
+    p = np.dstack([600 * np.cos(angle), 600 * np.sin(angle), z])
+    whole = join.merge([join.Piece(n, n, p[:, c], 1.0, "") for n, c in (("a", slice(0, 30)), ("b", slice(20, 51)))])
+    assert np.isfinite(whole[..., 0]).mean() > 0.97
+
+
+def test_join_spaces_its_columns_evenly_where_the_sheet_turns_along_the_scroll():
+    # the sheet's own centre moves 1200 voxels along z, so no fixed centre sees all of it squarely
+    z, turn = np.meshgrid(np.arange(0, 2400, 8.0), np.arange(-30, 31) * 8 / 700, indexing="ij")
+    p = np.dstack([z / 2 + 700 * np.sin(turn), 700 * np.cos(turn), z])
+    pieces = [join.Piece(n, n, p[k], 1.0, "") for n, k in (("a", slice(0, 160)), ("b", slice(140, 300)))]
+    whole = join.merge(pieces)
+    step = np.linalg.norm(np.diff(whole, axis=1), axis=-1)
+    rows = [np.nanmedian(step[k : k + 30]) for k in range(0, 300, 30)]
+    assert np.allclose(rows, 8, rtol=0.05)
+    assert np.nanmedian(np.linalg.norm(np.diff(whole, axis=0), axis=-1)) < 8 * 1.1  # the columns do not run askew
+    p = whole[np.isfinite(whole[..., 0])]
+    assert np.abs(np.hypot(p[:, 0] - p[:, 2] / 2, p[:, 1]) - 700).max() < 1
+    assert join.surface_area(whole) == pytest.approx(join.surface_area(np.dstack([z / 2 + 700 * np.sin(turn), 700 * np.cos(turn), z])), rel=0.03)
+
+
+def test_join_spaces_its_rows_evenly_where_the_sheet_leans_along_the_scroll():
+    z, turn = np.meshgrid(np.arange(0, 1200, 5.0), np.arange(-30, 31) * 8 / 700, indexing="ij")
+    r = 700 + z  # a cone: 8 voxels of height are 11 on the surface
+    p = np.dstack([r * np.sin(turn), r * np.cos(turn), z])
+    whole = join.merge([join.Piece(n, n, p[k], 1.0, "") for n, k in (("a", slice(0, 130)), ("b", slice(110, 240)))])
+    for axis in (0, 1):
+        assert np.nanmedian(np.linalg.norm(np.diff(whole, axis=axis), axis=-1)) == pytest.approx(8, rel=0.03)
+    assert join.surface_area(whole) == pytest.approx(join.surface_area(p), rel=0.03)
+
+
+def test_join_follows_a_sheet_that_bends_both_ways():
+    s = np.arange(0, 2400, 8.0)
+    turn = 1.9 * np.sin(s / 2400 * 2 * np.pi)  # the direction of the sheet, so that no centre sees all of it
+    x, y = np.cumsum(8 * np.cos(turn)), np.cumsum(8 * np.sin(turn))
+    z = np.arange(0, 400, 8.0)
+    p = np.dstack([*np.broadcast_arrays(x[None], y[None], z[:, None])])
+    a, b = join.Piece("a", "a", p[:, :170], 1.0, ""), join.Piece("b", "b", p[:, :129:-1], 1.0, "")  # b is seen from behind
+    whole = join.merge([a, b])
+    kept = whole[np.isfinite(whole[..., 0])]
+    assert np.isfinite(whole[..., 0]).mean() > 0.95
+    assert join.surface_area(whole) == pytest.approx(join.surface_area(p), rel=0.03)
+    assert np.abs(join.cKDTree(np.c_[x, y]).query(kept[:, :2])[0]).max() < 4.2
+    for axis in (0, 1):
+        assert np.nanpercentile(np.linalg.norm(np.diff(whole, axis=axis), axis=-1), [1, 99]) == pytest.approx([8, 8], rel=0.05)
+
+
+def test_join_drops_the_points_beside_a_jump():
+    x, y = np.meshgrid(np.arange(0, 160, 8.0), np.arange(0, 160, 8.0))
+    p = np.dstack([x, y, np.where(x < 80, 0, 50)])
+    kept = np.isfinite(join._cut_jumps(p)[..., 0])
+    assert not kept[:, 9:11].any() and kept[:, :9].all() and kept[:, 11:].all()
+
+
+def test_neighbouring_sheets_are_not_joined(zarr, tmp_path, capsys):
+    low = write_block(str(tmp_path / "low"), zarr, (0, 96), sheets=(2,))
+    high = write_block(str(tmp_path / "high"), zarr, (96, 192), sheets=(3,))
+    assert join.main([low, high, "-o", str(tmp_path / "out")]) == 1
+    assert "no two pieces" in capsys.readouterr().err
+
+
+def test_a_join_that_would_merge_two_sheets_of_a_block_is_refused():
+    flat = np.dstack([*np.meshgrid(np.arange(0, 80, 8.0), np.arange(0, 80, 8.0)), np.zeros((10, 10))])
+    pieces = [join.Piece(n, n[0], flat, 1.0, "") for n in ("a1", "b1", "c1", "a2")]
+    groups, refused = join.group(pieces, [(0, 1, 90, 1.0), (1, 2, 80, 1.0), (2, 3, 70, 1.0)])
+    assert sorted(groups) == [[0, 1, 2], [3]] and refused == [(2, 3)]
+
+
+def test_join_explains_one_block_and_a_missing_folder(tmp_path, capsys):
+    assert join.main([str(tmp_path), "-o", str(tmp_path / "out")]) == 1
+    assert "two different block folders" in capsys.readouterr().err
+    assert join.main([str(tmp_path), str(tmp_path / "none"), "-o", str(tmp_path / "out")]) == 1
+    assert "none" in capsys.readouterr().err
