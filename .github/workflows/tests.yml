@@ -1,0 +1,29 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ".[test]"
+      - run: pytest -q
+      - name: Trace real sheets with the README command
+        shell: bash
+        run: |
+          B=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANBp
+          detour $B/representations/predictions/surfaces/20251216152116-surface-20260413222639-surface-m7-L2-th0.2.zarr --scan $B/volumes/20251216152116-2.399um-0.2m-78keV-masked.zarr --seed 1703 1695 2181 --stack --voxel-um 9.596 -o sheets
+          test "$(ls sheets | wc -l)" -eq 6
