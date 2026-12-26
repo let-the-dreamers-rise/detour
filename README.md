@@ -15,7 +15,12 @@ Where a sheet hangs together only by a thin neck, the far side is often on anoth
 Scan and surface prediction: Vesuvius Challenge open data.
 
 - **PHerc. MAN B, 70 starts beside contacts:** 7.7% of DETOUR's area was on the wrong layer, against 21.9% for `vc_grow_seg_from_seed` on its default settings from the same starts. Both kept about the same right area (19.2 and 20.5 cm²). DETOUR refused 13 of the 70 starts. Two of the four areas were used for tuning; on the other two it was 6.8% against 31.5%.
-- **PHerc. 175A, unread:** 186 joined sheets, 675 cm² in all, the largest 12.8 cm². `vc_render_tifxyz` and the VC3D import code take every one. No reference exists for this scroll, so the share on the wrong layer is not known.
+- **PHerc. 175A, unread:** 273 joined sheets, 890 cm² in all, the largest 15.8 cm², with at most 0.9 cm² counted twice. Another 62 ragged sheets (60 cm²) are left out. All 335 import into VC3D, open in its window and render with `vc_render_tifxyz`.
+- **How much of that is on the wrong layer** is not measured, because this scroll has no reference. The same version was measured on two scrolls that have one: 1.3% wrong on PHerc. MAN B and 4.0% on six random blocks of PHerc. 0139, where single blocks ran from 1.5% to 16%. Joining four of those blocks left the share the same (4.1%).
+
+![The largest joined sheet of PHerc. 175A, open in VC3D](docs/vc3d_window.jpg)
+
+In VC3D: the largest sheet flat on the left, and all sheets drawn over the scan on the right.
 
 ## Install
 
@@ -33,7 +38,7 @@ detour https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANB
     --seed 1703 1695 2181 --stack --voxel-um 9.596 -o sheets
 ```
 
-This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute and a half on four CPU cores. The seed is a point on a sheet, as x y z in voxels of the prediction. Pick a clear spot, away from contacts. Each sheet goes to its own folder with `x.tif`, `y.tif`, `z.tif` (the tifxyz format), a `score.tif` that shows how clearly the sheet won each point, and `meta.json`, whose id is a real UUID, as VC3D's importer requires.
+This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute and a half on four CPU cores. The seed is a point on a sheet, as x y z in voxels of the prediction. Pick a clear spot, away from contacts. Each sheet goes to its own folder with `x.tif`, `y.tif`, `z.tif` (the tifxyz format), a `score.tif` that shows how clearly the sheet won each point, and `meta.json`, whose id is a real UUID, as VC3D's importer requires. For the published predictions `meta.json` also names the scan and the scale, both read from the prediction's file name. For a prediction of your own, give VC3D these two in its import window ("Bind to the active volume" and "Scale"); without them it lists the sheets and opens none.
 
 | Option | What it does |
 |---|---|

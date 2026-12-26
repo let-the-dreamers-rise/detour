@@ -420,6 +420,21 @@ def test_join_puts_the_halves_of_each_sheet_together(zarr, tmp_path, capsys):
         assert s["area_vx2"] == pytest.approx(sum(join.surface_area(q.points) for q in parts), rel=0.08)
 
 
+def test_sheets_name_the_scan_they_belong_to(zarr, tmp_path):
+    """VC3D opens a sheet only if its meta.json gives the scan's id and how fine the coordinates are in that scan."""
+    name = "https://host/PHercX/surfaces/20250521115057-surface-20260413222639-surface-m7-L{}-th0.2.zarr/"
+    halves = [trace(Prediction(zarr), [on_sheet(2, z=sum(z) // 2)], (z, *BOX[1:]), AXIS)[0] for z in ((0, 96), (96, 192))]
+    for level, coords, scale in ((0, 1, 1), (2, 4, 1), (2, 1, 0.25)):
+        folder = tmp_path / f"level{level}_coords{coords}"
+        for block, s in zip("ab", halves):
+            write_tifxyz(s, str(folder / block / "sheet"), coords, source=name.format(level))
+        assert join.main([str(folder / "a"), str(folder / "b"), "-o", str(folder / "out")]) == 0
+        for f in ("a/sheet", "out/joined_000"):
+            frame = json.loads((folder / f / "meta.json").read_text())["coordinates"]
+            assert frame == {"volume_uuid": "20250521115057", "scale_factor": pytest.approx(scale)}
+    assert "coordinates" not in write_tifxyz(halves[0], str(tmp_path / "own"), source="my_prediction.zarr")
+
+
 def test_join_counts_an_overlap_once(zarr, tmp_path):
     a = write_block(str(tmp_path / "a"), zarr, (0, 128), sheets=(2,))
     b = write_block(str(tmp_path / "b"), zarr, (64, 192), sheets=(2,))

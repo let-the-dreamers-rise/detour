@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import uuid
 
 import numpy as np
@@ -50,6 +51,15 @@ def identity(folder: str, points: np.ndarray) -> dict:
     return {"uuid": str(uuid.uuid5(uuid.NAMESPACE_OID, digest)), "name": os.path.basename(os.path.normpath(folder))}
 
 
+def frame(prediction: str, coords: float) -> dict:
+    """The scan that the coordinates belong to and their scale in it. VC3D opens no sheet without them.
+
+    Both are read from the published name of a prediction, <scan id>-...-L<level>-..., and left out under any other name.
+    """
+    name = re.match(r"(\d{14})-.*-L(\d)\b", os.path.basename(prediction.rstrip("/")))
+    return {"coordinates": {"volume_uuid": name[1], "scale_factor": coords / 2 ** int(name[2])}} if name else {}
+
+
 def write_tifxyz(sheet, folder: str, scale: float = 1.0, voxel_um: float | None = None, source: str = "") -> dict:
     """Write x.tif, y.tif, z.tif, score.tif and meta.json. `scale` multiplies coordinates, e.g. 4 for the full scan."""
     p, s, _ = even_grid(sheet)
@@ -66,6 +76,7 @@ def write_tifxyz(sheet, folder: str, scale: float = 1.0, voxel_um: float | None 
         **identity(folder, np.where(ok[..., None], p, -1).astype("f4")),
         "source": "detour",
         "target_volume": source,
+        **frame(source, scale),
         "scale": [1 / (SPACING * scale)] * 2,
         "seed": [float(v) * scale for v in sheet.seed],
         "bbox": [(p[ok].min(0)).tolist(), (p[ok].max(0)).tolist()],

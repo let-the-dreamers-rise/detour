@@ -15,7 +15,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from .tifxyz import SPACING, identity
+from .tifxyz import SPACING, frame, identity
 from .tracer import SAME
 
 BESIDE = 1.5 * SPACING  # two pieces meet where their points are this close along the sheet
@@ -299,6 +299,7 @@ def write_grid(grid, folder: str, like: Piece, voxel_um: float | None):
         **identity(folder, np.where(ok[..., None], grid, -1).astype("f4")),
         "source": "detour-join",
         "target_volume": like.source,
+        **frame(like.source, like.units),
         "scale": [1 / (SPACING * like.units)] * 2,
         "bbox": [grid[ok].min(0).tolist(), grid[ok].max(0).tolist()],
         "area_vx2": surface_area(grid),
