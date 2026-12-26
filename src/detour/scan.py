@@ -22,6 +22,20 @@ def matching_level(scan, prediction_shape) -> int:
     raise ValueError(f"No level of the scan has the prediction's shape {tuple(prediction_shape)}; found {seen}. Use the scan the prediction was made from.")
 
 
+def chunks_near(chunks, points, directions, offsets) -> set:
+    """Indices (z, y, x) of the chunks that linear interpolation reads at `points` moved by each offset along `directions`."""
+    size = np.array(chunks)[::-1]
+    reach = np.abs(offsets).max() + 1
+    first = np.floor((points.min(0) - reach) / size).astype(int)
+    seen = np.zeros(np.floor((points.max(0) + reach) / size).astype(int) - first + 1, bool)
+    for o in offsets:
+        voxel = np.floor(points + o * directions).astype(int)
+        low, high = voxel // size - first, (voxel + 1) // size - first
+        for corner in np.ndindex(2, 2, 2):
+            seen[tuple(np.where(corner, high, low).T)] = True
+    return {tuple(int(v) for v in (i + first)[::-1]) for i in np.argwhere(seen)}
+
+
 def sample(scan, level: int, points, directions, offsets, rows_at_once: int = 256):
     """Scan values at `points` (rows x columns x xyz) moved by each offset along `directions`; NaN where there is no point."""
     out = np.full((len(offsets),) + points.shape[:2], np.nan, "f4")
@@ -33,7 +47,7 @@ def sample(scan, level: int, points, directions, offsets, rows_at_once: int = 25
             continue
         p, d = p[ok], d[ok]
         low, high = np.floor(p.min(0)).astype(int) - pad, np.ceil(p.max(0)).astype(int) + pad
-        block = scan.read(level, tuple((int(low[k]), int(high[k])) for k in (2, 1, 0)))
+        block = scan.read(level, tuple((int(low[k]), int(high[k])) for k in (2, 1, 0)), chunks_near(scan.meta(level)["chunks"], p, d, offsets))
         for n, o in enumerate(offsets):
             q = p + o * d - low
             out[n, a : a + rows_at_once][ok] = map_coordinates(block, [q[:, 2], q[:, 1], q[:, 0]], order=1, prefilter=False, output="f4")

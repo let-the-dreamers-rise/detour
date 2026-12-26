@@ -9,12 +9,14 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 import tifffile
+from scipy.ndimage import map_coordinates
 from scipy.sparse.csgraph import dijkstra
 
 from detour import Prediction, join, trace, tracer
 from detour.axis import Axis, fit_axis
 from detour.cli import main
 from detour.links import link_risk
+from detour.scan import sample
 from detour.tifxyz import write_tifxyz
 from detour.tracer import MARGIN, Crossings, Window
 
@@ -139,6 +141,36 @@ def test_a_dropped_download_is_tried_again_and_a_missing_chunk_is_empty(zarr, mo
     box = ((0, 100), (0, 200), (0, 200))
     np.testing.assert_array_equal(Prediction("https://store").read(0, box), Prediction(zarr).read(0, box))
     assert max(calls.values()) == 2
+
+
+def test_each_chunk_is_downloaded_once_and_only_where_the_sheet_runs(zarr, monkeypatch, capsys):
+    calls = []
+
+    def urlopen(url, timeout):
+        file = url.replace("https://store", zarr)
+        if not url.endswith(".zarray"):
+            calls.append(url)
+        if not os.path.exists(file):
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("detour.volume.REPORT_SECONDS", -1)
+    far, local = Prediction("https://store"), Prediction(zarr)
+    z, x = np.meshgrid(np.arange(20.0, 180), np.arange(20.0, 180), indexing="ij")
+    points = np.dstack([x, 0.9 * x + 7.3, z])  # a slanted sheet, so its box holds chunks that it never enters
+    directions = np.broadcast_to(np.array([0.67, -0.74, 0.0]), points.shape)
+    offsets = range(-3, 4)
+    values = sample(far, 0, points, directions, offsets)
+    x2, y2, z2 = np.moveaxis(points + 2 * directions, -1, 0)
+    direct = map_coordinates(local.read(0, ((0, 200), (0, 200), (0, 200))), [z2, y2, x2], order=1, output="f4")
+    np.testing.assert_allclose(values[5], direct, atol=1e-3)
+    assert values.max() > 0
+    assert len(calls) == len(set(calls)) < 3 * 3 * 3  # the sheet's box touches 27 chunks
+    before = len(calls)
+    sample(far, 0, points, directions, offsets)
+    assert len(calls) == before
+    assert "MB so far" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("k", [4, 5])

@@ -90,7 +90,7 @@ def run(args) -> list[dict]:
             print(f"{name}: skipped. {e}", file=sys.stderr)
             continue
         size = f"{meta['area_cm2']:.2f} cm2" if args.voxel_um else f"{meta['area_vx2']:.0f} square voxels"
-        print(f"{name}: {size}")
+        print(f"{name}: {size}", flush=True)
         metas.append(meta)
     return metas
 

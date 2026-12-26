@@ -38,7 +38,7 @@ detour https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANB
     --seed 1703 1695 2181 --stack --voxel-um 9.596 -o sheets
 ```
 
-This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute and a half on four CPU cores. The seed is a point on a sheet, as x y z in voxels of the prediction. Pick a clear spot, away from contacts. Each sheet goes to its own folder with `x.tif`, `y.tif`, `z.tif` (the tifxyz format), a `score.tif` that shows how clearly the sheet won each point, and `meta.json`, whose id is a real UUID, as VC3D's importer requires. For the published predictions `meta.json` also names the scan and the scale, both read from the prediction's file name. For a prediction of your own, give VC3D these two in its import window ("Bind to the active volume" and "Scale"); without them it lists the sheets and opens none.
+This traces every sheet that crosses one ray of PHerc. MAN B, in under a minute on four CPU cores and a fast connection. It downloads about 250 MB of the scan, each part once, and says how far it is every 15 seconds, so on a slow line expect to wait for that (without `--scan` it needs only 3 MB). The seed is a point on a sheet, as x y z in voxels of the prediction. Pick a clear spot, away from contacts. Each sheet goes to its own folder with `x.tif`, `y.tif`, `z.tif` (the tifxyz format), a `score.tif` that shows how clearly the sheet won each point, and `meta.json`, whose id is a real UUID, as VC3D's importer requires. For the published predictions `meta.json` also names the scan and the scale, both read from the prediction's file name. For a prediction of your own, give VC3D these two in its import window ("Bind to the active volume" and "Scale"); without them it lists the sheets and opens none.
 
 | Option | What it does |
 |---|---|
@@ -47,7 +47,7 @@ This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute 
 | `--jobs 4` | with `--stack`, traces four sheets at once |
 | `--size Z Y X` or `--box Z0 Z1 Y0 Y1 X0 X1` | sets the region; the default is 512 by 1024 by 1024 voxels around the seed |
 | `--axis umbilicus.json` | uses a known scroll axis; without it a centre is fitted to the sheets |
-| `--scan URL` | reads the CT scan too: leaves out surfaces that only follow the edge of the scan's mask, and writes `flat.tif`, the sheet laid flat, so you can check its fibres |
+| `--scan URL` | reads the CT scan too: leaves out surfaces that only follow the edge of the scan's mask, and writes `flat.tif`, the sheet laid flat, so you can check its fibres. This is most of the download |
 | `--coords 4` | seeds and output are in the full scan's voxels, 4 times finer than the prediction |
 | `--margin -0.5` | keeps only points won more clearly |
 | `--bridge 0` | leaves small holes open |
