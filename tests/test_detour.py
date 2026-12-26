@@ -214,6 +214,42 @@ def test_stack_drops_a_jump_that_no_neighbour_confirms(zarr, monkeypatch):
     assert np.isfinite(strict[7].radius).sum() > 0.95 * np.isfinite(loose[7].radius).sum()
 
 
+def test_a_sheet_is_cut_at_a_thin_neck_and_not_at_a_wide_one():
+    kept = np.zeros((40, 60), bool)
+    kept[5:35, 2:30] = kept[10:30, 33:58] = True
+    kept[20:22, 30:33] = True
+    left, right = tracer._parts(kept)
+    assert left[5:35, 2:30].all() and right[10:30, 33:58].all()
+    assert not (left & right).any() and np.array_equal(left | right, kept)
+    kept[18:24, 30:33] = True
+    whole, = tracer._parts(kept)
+    assert np.array_equal(whole, kept)
+
+
+def test_stack_gives_the_far_side_of_a_neck_as_a_sheet_of_its_own(zarr, monkeypatch):
+    c = Crossings(Prediction(zarr), BOX, AXIS)
+    start = c.nearest(on_sheet(2))
+    before = c.stack(start, bridge=0)
+    middle = before[2].radius.shape[1] // 2
+    original = Crossings.sheet
+
+    def pinched(self, node, **options):
+        s = original(self, node, **options)
+        if np.array_equal(s.seed, before[2].seed):
+            s.radius[2:, middle] = np.nan
+        return s
+
+    monkeypatch.setattr(Crossings, "sheet", pinched)
+    monkeypatch.setattr(tracer, "LEAST_PART", 1000.0)
+    after = c.stack(start, bridge=0)
+    halves = [s for s in after if np.array_equal(s.seed, before[2].seed)]
+    assert len(after) == len(before) + 1 and len(halves) == 2
+    columns = [np.flatnonzero(np.isfinite(s.radius).any(0)) for s in halves]
+    assert min(columns[0].max(), columns[1].max()) <= middle <= max(columns[0].min(), columns[1].min())
+    monkeypatch.setattr(tracer, "LEAST_PART", 1e9)
+    assert len(c.stack(start, bridge=0)) == len(before)
+
+
 def test_jobs_do_not_change_the_result(zarr):
     c = Crossings(Prediction(zarr), BOX, AXIS)
     start = c.nearest(on_sheet(2))

@@ -9,7 +9,7 @@ import numba
 import numpy as np
 import scipy.sparse as sp
 from scipy.interpolate import LinearNDInterpolator
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_cdt, distance_transform_edt, generate_binary_structure, grey_dilation, label
 
 from .axis import Axis, fit_axis
 from .links import build_links, link_risk
@@ -26,6 +26,8 @@ POINT_SUPPORT = 0.7  # share of the probes that must find a point again
 TRACE_SUPPORT = 0.75  # mean support below which the whole trace is refused
 AGREEMENT = 0.9  # share of the overlap on which a new window must match the sheet so far
 SPIKE = 10.0  # a point this far off the median of its 7 by 7 neighbours is dropped, in voxels
+NECK = 1  # a sheet is cut where it hangs together by no more than twice this many grid cells
+LEAST_PART = 65_000.0  # smaller parts that are cut off are dropped, in square voxels
 LEAST_SHARED = 200  # rays that two sheets must share before the layers between them say anything
 WINDOW = (512.0, 1024.0)  # height and width of one window, in voxels
 
@@ -63,6 +65,18 @@ def _start_worker(crossings, options):
 
 def _trace_one(node):
     return _shared["crossings"].sheet(node, bridge=0, **_shared["options"])
+
+
+def _parts(kept) -> list[np.ndarray]:
+    """The parts of a sheet that hang together by more than a neck, as masks, the largest first."""
+    part, count = label(distance_transform_cdt(np.pad(kept, 1), "chessboard")[1:-1, 1:-1] > NECK)
+    beside = generate_binary_structure(2, 1)
+    while (new := np.where(kept & (part == 0), grey_dilation(part, footprint=beside), 0)).any():
+        part += new
+    rest, more = label(kept & (part == 0))
+    part += np.where(rest > 0, rest + count, 0)
+    size = np.bincount(part.ravel(), minlength=count + more + 1)[1:]
+    return [part == k + 1 for k in np.argsort(-size, kind="stable")] or [kept]
 
 
 def _local_median(a, reach: int):
@@ -232,7 +246,8 @@ class Crossings:
 
         A point claimed by two of them is taken from both, and so are points where two sheets change places:
         sheets cannot pass through each other, so one of the two has jumped there. With `confirm`, points that no
-        neighbour confirms are dropped too. `jobs` processes share the work.
+        neighbour confirms are dropped too. A sheet that hangs together by a thin neck is cut there, since the far side
+        is often on another layer: its parts come one after the other, the largest first. `jobs` processes share the work.
         """
         confirm, jobs = options.pop("confirm", True), options.pop("jobs", 1)
         nodes = self.column(node)
@@ -252,11 +267,14 @@ class Crossings:
             kept = self._confirmed(np.where(kept, radius, np.nan))
         out = []
         for m, s, held in zip(nodes, sheets, kept):
-            chosen = np.full(self.rows * self.cols, -1)
-            k = np.flatnonzero(np.isin(self.cell, np.flatnonzero(held)))
-            k = k[self.r[k] == s.radius.ravel()[self.cell[k]]]
-            chosen[self.cell[k]] = k
-            out.append(self._finish(m, chosen, s.score.ravel(), bridge, support=s.support, refused=s.refused, windows=s.windows))
+            for order, part in enumerate(_parts(held)):
+                chosen = np.full(self.rows * self.cols, -1)
+                k = np.flatnonzero(np.isin(self.cell, np.flatnonzero(part)))
+                k = k[self.r[k] == s.radius.ravel()[self.cell[k]]]
+                chosen[self.cell[k]] = k
+                sheet = self._finish(m, chosen, s.score.ravel(), bridge, support=s.support, refused=s.refused, windows=s.windows)
+                if order == 0 or sheet.area >= LEAST_PART:
+                    out.append(sheet)
         return out
 
     def _confirmed(self, radius) -> np.ndarray:

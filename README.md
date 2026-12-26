@@ -6,6 +6,8 @@ Where two sheets touch, a tracer can slide from one onto the other and never not
 
 With `--stack` the sheets also check each other. Two sheets keep the same number of layers between them for as long as neither slides, so a point is kept only where the count to a neighbour is the usual one. On eight areas of PHerc. MAN B with public reference layers this took the wrong share from 3.6% to 2.3% and cost 5% of the right area. In no area did it raise the wrong share, and in half of them it changed little.
 
+Where a sheet hangs together only by a thin neck, the far side is often on another layer. DETOUR cuts the sheet there and writes the parts as separate sheets. This took PHerc. MAN B from 2.5% to 1.3% wrong, where the rule was found, and PHerc. 0139 from 4.3% to 4.0%, where it was only tested. It drops about 3 to 6% of the area, in parts too small to keep.
+
 ## Results
 
 ![A level cut through PHerc. 175A, and the same cut with the traced sheets](docs/unread_scroll_level_cut.jpg)
@@ -35,7 +37,7 @@ This traces every sheet that crosses one ray of PHerc. MAN B, in about a minute 
 
 | Option | What it does |
 |---|---|
-| `--stack` | traces every sheet that crosses the ray through the first seed, drops points where two of them coincide or cross, and keeps only points that a neighbouring sheet confirms |
+| `--stack` | traces every sheet that crosses the ray through the first seed, drops points where two of them coincide or cross, keeps only points that a neighbouring sheet confirms, and cuts sheets at thin necks |
 | `--keep-unconfirmed` | with `--stack`, also keeps the points that no neighbour confirms |
 | `--jobs 4` | with `--stack`, traces four sheets at once |
 | `--size Z Y X` or `--box Z0 Z1 Y0 Y1 X0 X1` | sets the region; the default is 512 by 1024 by 1024 voxels around the seed |
@@ -70,6 +72,7 @@ sheet.points      # rows x columns x (x, y, z), NaN where nothing was kept
 - It can only follow what the surface prediction shows. Large holes in the prediction stay holes.
 - It fails near the ends of a scroll, where the sheets break up.
 - The self-check catches many bad starts, not all of them, and a neighbour can confirm a wrong point if both are wrong together.
+- Two traces that agree prove little. On PHerc. MAN B, traces of the same place from different starts agreed even where both were on the wrong layer, because they read the same prediction.
 - A join does not repair a trace that changed sheet inside its block; it carries the mistake along.
 - A sheet that folds back on itself crosses a ray twice, and only one crossing is kept.
 
