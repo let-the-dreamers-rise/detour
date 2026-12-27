@@ -195,22 +195,20 @@ def numbered_marks(piece: Piece, turns: Turns, um: float) -> np.ndarray:
 
 
 def run(args) -> list[dict]:
-    names = ("spiral-inputs.json", "abs_winding.json", "umbilicus.json")
-    for name in names:
-        if not os.path.exists(os.path.join(args.roll, name)):
-            raise ValueError(f"{args.roll} is no folder that detour-roll has finished: it holds no {name}.")
-    with open(os.path.join(args.roll, names[0])) as f:
-        scan = json.load(f)
-    with open(os.path.join(args.roll, names[1])) as f:
-        belong = {k: v for k, v in json.load(f).items() if k == "coordinates"}
-    um, axis = scan["scroll"]["voxel_size_um"], load_axis(os.path.join(args.roll, names[2]))
+    files = [os.path.join(args.roll, name) for name in ("umbilicus.json", "roll.json", "spiral-inputs.json", "abs_winding.json")]
+    held = []
+    for path in files:
+        if not os.path.exists(path):
+            raise ValueError(f"{args.roll} is no folder that detour-roll has finished: it holds no {os.path.basename(path)}.")
+        with open(path) as f:
+            held.append(json.load(f))
+    axis, (_, roll, scan, marks) = load_axis(files[0]), held
+    um, belong = scan["scroll"]["voxel_size_um"], {k: v for k, v in marks.items() if k == "coordinates"}
     paths, pieces = [found for path in args.pieces for found in surfaces(path)], []
     if args.published:
-        with open(os.path.join(args.roll, "roll.json")) as f:
-            scanned = json.load(f)["scan"]
-        found = published(scanned)
+        found = published(roll["scan"])
         if not found:
-            raise ValueError(f"The scroll team's catalog holds no published surface in the voxels of {scanned}.")
+            raise ValueError(f"The scroll team's catalog holds no published surface in the voxels of {roll['scan']}.")
         paths += found
     for path in paths:
         pieces.append(read_piece(path, scan["volume_uuid"], um, args.scale))
@@ -221,6 +219,9 @@ def run(args) -> list[dict]:
         piece.name = path if names.count(piece.name) > 1 else piece.name
     spots = np.array(args.at or [], float).reshape(-1, 3)
     heights = np.concatenate([spots[:, 2], *([np.nanmin(p.points[..., 2]), np.nanmax(p.points[..., 2])] for p in pieces)])
+    low, high = roll["heights"]
+    if heights.min() > high or heights.max() < low:
+        raise ValueError(f"Nothing that is asked for lies at the heights that {args.roll} has numbered, {low:.0f} to {high:.0f}.")
     turns = Turns(os.path.join(args.roll, "turns"), axis, 1.0, (heights.min() - MARGIN / um, heights.max() + MARGIN / um), EVERY)
     for spot, (_, place, far, _) in zip(spots, turns.look_up(spots, args.near / um).T if len(spots) else []):
         found = f"turn {place:.2f}, {far * um:.0f} µm from its surface" if np.isfinite(place) else f"no turn within {args.near:.0f} µm"

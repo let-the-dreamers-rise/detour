@@ -4,6 +4,7 @@ import re
 
 import numpy as np
 import pytest
+import tifffile
 from small_roll import CORE, PITCH, TURNS, axis_at
 from test_known_turns import AWAY, HEIGHTS, papyrus, write
 
@@ -24,6 +25,7 @@ def roll(request, tmp_path):
         "umbilicus": {"control_points": [dict(zip("xyz", (*axis_at(z), z))) for z in (0, 767)]},
         "spiral-inputs": {"volume_uuid": SCAN, "scroll": {"voxel_size_um": UM}},
         "abs_winding": {"coordinates": {"volume_uuid": SCAN, "scale_factor": 1.0}, "collections": {}},
+        "roll": {"scan": "address of the scan", "heights": [int(HEIGHTS[0]), int(HEIGHTS[-1])]},
     }
     for name, held in files.items():
         (folder / f"{name}.json").write_text(json.dumps(held))
@@ -164,6 +166,15 @@ def test_pieces_in_a_folder_and_of_another_size(roll):
     assert float(ask(folder, str(folder / "small"), "--scale", "2")["small"]["from_turn"]) == pytest.approx(FIRST + 4.25, abs=0.01)
 
 
+def test_a_piece_whose_files_are_packed_as_the_team_s_newer_ones(roll):
+    _, folder, cut = roll
+    plain, packed = cut("plain", SHORT), cut("packed", SHORT)
+    for axis in "xyz":
+        tifffile.imwrite(f"{packed}/{axis}.tif", tifffile.imread(f"{plain}/{axis}.tif"), compression="lzw", predictor=3, tile=(16, 16))
+    plain, packed = (ask(folder, piece) for piece in (plain, packed))
+    assert packed == {"packed": plain["plain"] | {"piece": "packed"}}
+
+
 def test_a_piece_on_the_web(roll, monkeypatch):
     _, folder, cut = roll
     here = cut("20260108-on-20260102150214-2.399um.tifxyz", SHORT)
@@ -180,7 +191,6 @@ def test_the_published_pieces_are_taken_by_themselves(roll, monkeypatch, capsys)
     _, folder, cut = roll
     pieces, asked = [cut(f"{name}/mesh/x.tifxyz", SHORT + k) for k, name in enumerate(("w041", "w042", "mine"))], []
     monkeypatch.setattr(where, "published", lambda scan: asked.append(scan) or pieces[:2])
-    (folder / "roll" / "roll.json").write_text(json.dumps({"scan": "address of the scan"}))
     assert list(ask(folder, "--published")) == ["w041", "w042"]
     assert list(ask(folder, pieces[2], "--published")) == ["mine", "w041", "w042"]
     assert asked == ["address of the scan"] * 2
@@ -205,6 +215,8 @@ def test_what_it_refuses(roll, capsys):
     for piece, why in ((other, "scan 20250728140407"), (named, "scan 20250728140407"), (str(folder / "nothing"), "holds no tifxyz surface")):
         assert where.main([str(folder / "roll"), piece]) == 1
         assert why in capsys.readouterr().err
+    assert where.main([str(folder / "roll"), cut("higher", SHORT, heights=HEIGHTS + 400)]) == 1
+    assert f"has numbered, {HEIGHTS[0]:.0f} to {HEIGHTS[-1]:.0f}" in capsys.readouterr().err
     assert where.main([str(folder), "--at", "1", "2", "3"]) == 1
     assert "is no folder that detour-roll has finished" in capsys.readouterr().err
     with pytest.raises(SystemExit):

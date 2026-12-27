@@ -39,6 +39,7 @@ def roll(request, tmp_path):
         "umbilicus": {"control_points": [dict(zip("xyz", (*axis_at(z), z))) for z in (0, 767)]},
         "spiral-inputs": {"volume_uuid": SCAN, "scroll": {"voxel_size_um": UM}},
         "abs_winding": {"coordinates": {"volume_uuid": SCAN, "scale_factor": 1.0}, "collections": {}},
+        "roll": {"heights": [HEIGHTS[0], HEIGHTS[-1]]},
     }
     for name, held in files.items():
         (folder / f"{name}.json").write_text(json.dumps(held))
