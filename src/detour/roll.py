@@ -39,7 +39,7 @@ from .slabs import (
     reach,
     slab_heights,
 )
-from .spiral import fit_grid, write_fit_inputs
+from .spiral import fit_level, numbered_points, write_fit_inputs, write_numbers
 from .tifxyz import even_columns, surface_area, write_surface
 from .turns import cost, number
 from .volume import web_address
@@ -302,7 +302,7 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
     """
     turns, pace, um, heights = len(stored), scroll.pace, UNIT / scroll.pace, np.concatenate(slabs)
     slab, asked = np.repeat(np.arange(len(slabs)), [len(z) for z in slabs]), bool(np.isfinite(shares).any())
-    none, rows, strip = np.full((1, *stored.shape[1:]), np.nan, np.float32), [], []
+    none, rows, strip, numbered = np.full((1, *stored.shape[1:]), np.nan, np.float32), [], [], {}
 
     def surface(points, name, step, **more):
         write_surface(points * pace, os.path.join(args.out, name), step * pace, "detour-roll", args.map, scroll.finer, um, packed="zlib", **more)
@@ -312,11 +312,13 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
         points = turn_points(near[1], near[1 + seam][:, 0], heights, rays)[::-seam, ::-seam]
         if not wide_enough(points):
             continue
-        even = even_columns(points, SPACE)
+        even = even_columns(np.dstack([points, np.broadcast_to(np.arange(RAYS + 1)[::-seam], points.shape[:2])]), SPACE)
+        even, ray = even[..., :3], even[..., 3]
         area = surface_area(even[::2, ::2]) * (UNIT * 1e-4) ** 2  # between closer points, their unevenness would count as area
         if area < SMALL:
             continue
         surface(even, f"turns/t{t:03d}", SPACE, turn=t)
+        numbered[f"t{t:03d}"] = numbered_points(even, ray, t, seam, scroll.axis) * [pace, pace, pace, 1]
         if wide_enough(points[::OVERVIEW]):
             strip.append(even_columns(points[::OVERVIEW], OVERVIEW * SPACE, crop=False).astype(np.float32))
         kept = np.isfinite(near[1])
@@ -327,7 +329,8 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
         raise ValueError(f"No turn holds {SMALL} square centimetres of sheet.")
     surface(np.concatenate(strip, 1), "strip", OVERVIEW * SPACE)
     radius, rows_kept = as_radius(stored[:, ::EVERY]), heights[::EVERY]
-    write_windings(os.path.join(args.out, "windings"), radius, rows_kept, rays, scale=pace / fit_grid(pace), every=(1, EVERY))
+    write_numbers(os.path.join(args.out, "abs_winding.json"), numbered, args.map, scroll.finer)
+    write_windings(os.path.join(args.out, "windings"), radius, rows_kept, rays, scale=pace / 2 ** fit_level(pace), every=(1, EVERY))
     write_fit_inputs(args.out, scroll, args.map, seam, radius[:, :, ::EVERY], rows_kept, rays, np.arange(0, RAYS, EVERY))
     with open(os.path.join(args.out, "turns.csv"), "w", newline="") as f:
         table = csv.DictWriter(f, list(rows[0]))

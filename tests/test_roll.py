@@ -167,10 +167,17 @@ def test_the_spiral_fitter_gets_all_that_it_asks_for(counted):
     with open(f"{out}/{given['umbilicus']['path']}") as f:
         axis = np.array([[p[k] for k in "xyz"] for p in json.load(f)["control_points"]])
     assert np.allclose(axis[:, :2], np.c_[axis_at(axis[:, 2])])
+    begin = {"in": 0.5, "out": 0.0}[winds]  # where round the axis the fitter's windings begin
     r, a = seen_from_the_axis(surface(f"{out}/outer_shell"))
-    off = r - radius(TURNS - 1, a, winds)
-    assert np.nanmax(np.abs(off[(a > 0.02) & (a < 0.98)])) < 2.5
+    off = r - radius(TURNS - 1 + ((winds == "in") & (a > begin)), a, winds)
+    assert np.nanmax(np.abs(off[np.abs((a - begin + 0.5) % 1 - 0.5) > 0.02])) < 2.5
     assert np.isfinite(r).mean() > 0.97
+    with open(f"{out}/abs_winding.json") as f:
+        marks = json.load(f)["collections"].values()
+    assert len(marks) == TURNS and all(len(m["points"]) > 20 for m in marks)
+    p = np.array([[*q["p"], q["wind_a"]] for m in marks for q in m["points"].values()])
+    r, a = seen_from_the_axis(p[:, :3])
+    assert np.abs(r - radius(p[:, 3] - 1 - first + ((winds == "in") & (a > begin)), a, winds)).max() < 2.5
 
 
 def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, capsys):
