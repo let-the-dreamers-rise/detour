@@ -6,6 +6,7 @@ turn. What the other slabs say about that comes in later, as a weak hint and as 
 
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -14,7 +15,7 @@ from .axis import Axis, load_axis
 from .barcode import HIGH, SURE, place, strip_codes
 from .between import Judge, Pairs, read_between
 from .lines import BLOCK, UNIT, Lines, Ring, find_lines
-from .turns import number, number_in_parts
+from .turns import cost, number, number_in_parts
 from .volume import Prediction, View
 
 SPACE = 8  # units between rows
@@ -24,7 +25,6 @@ FINE = 16  # radii are kept in steps of 1 / FINE of a unit
 LINK = 62.5  # what it costs to part two patches by a turn, for every fully trusted link between them
 HINT = 0.15  # what it costs to be a turn off what the other slabs say, for every line of a patch
 SCALE = 4.0  # costs are rounded to 1 / SCALE
-TELL = 0.25  # share of the links between the last ray and ray 0 that must tell how the papyrus winds
 
 
 @dataclass
@@ -159,21 +159,25 @@ class Slab:
         turn = self._count(self.wishes(seam), workers)
         return turn - turn[self.pairs.inner].min()
 
-    def winding(self, workers: int = 4) -> tuple[int, float]:
-        """-1 where the papyrus winds inwards as the angle grows, 1 where it winds outwards, and how clear that is, up to 1.
+    def winding(self, height: float = 0.5) -> np.ndarray:
+        """What it costs to count some rows as if the papyrus wound inwards as the angle grows, and as if it wound outwards.
 
-        A few rows are counted without linking the last ray to ray 0. A sheet that comes round then meets its own next turn there,
-        as long as no turn was lost on the way.
+        Both are the cost beyond that of a count without links between the last ray and ray 0. What those links weigh comes third.
+        The wrong way, every sheet must part there or gain two turns on its way round. The rows lie at this share of the slab's height.
         """
         ring = self.ring
-        near = np.abs(ring.row - len(ring.lines.heights) / 2) <= HIGH / 2
-        wishes = self.wishes(None)
-        k = near[wishes[0]] & near[wishes[1]]
-        turn = self._count([v[k] for v in wishes], workers)
+        near = np.abs(ring.row - height * len(ring.lines.heights)) <= HIGH / 2
+
+        def count(seam):
+            wishes = self.wishes(seam)
+            k = near[wishes[0]] & near[wishes[1]]
+            wishes = [v[k] for v in wishes]
+            return cost(self._count(wishes, 1), *wishes[:5])
+
+        with ThreadPoolExecutor(3) as pool:
+            inwards, outwards, free = pool.map(count, (-1, 1, None))
         a, b, w = ring.seam
-        k = near[a] & near[b]
-        votes = [float(w[k & (turn[b] - turn[a] == s)].sum()) for s in (-1, 1)]
-        return (-1 if votes[0] >= votes[1] else 1), max(votes) / max(sum(votes), TELL * float(w[k].sum()), 1e-9)
+        return np.array([inwards - free, outwards - free, LINK * float(w[near[a] & near[b]].sum())])
 
     def codes(self, turn: np.ndarray, seam: int) -> np.ndarray:
         """The strip's readings at every place, by this count, for every `HIGH` rows."""

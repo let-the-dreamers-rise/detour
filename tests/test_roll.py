@@ -111,6 +111,29 @@ def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, 
     assert "another heights" in capsys.readouterr().err
 
 
+def test_the_way_the_papyrus_winds_is_found_or_asked_for(counted, tmp_path, monkeypatch, capsys):
+    """Counted the wrong way round the roll costs more. Where that is not clear at any height, the command asks."""
+    winds, args, out = counted
+    with np.load(f"{out}/work/winding_costs.npz") as f:
+        inwards, outwards, links = f["costs"]
+    right, wrong = (inwards, outwards) if winds == "in" else (outwards, inwards)
+    assert wrong - right > 0.3 * links
+    new, asked, winding = str(tmp_path / "out"), [], slabs.Slab.winding
+
+    def ask(slab, height):
+        asked.append((slab.ring.lines.heights[0], height))
+        return winding(slab, height)
+
+    shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns("winding*"))
+    monkeypatch.setattr(slabs, "ROWS", 64)
+    monkeypatch.setattr(slabs, "PART", 32)
+    monkeypatch.setattr(slabs.Slab, "winding", ask)
+    monkeypatch.setattr(roll, "CLEAR", 2.0)
+    assert roll.main([new if v == out else v for v in args]) == 1
+    assert "--winds in or --winds out" in capsys.readouterr().err
+    assert len(set(asked)) == len(asked) == 9
+
+
 def test_a_turn_that_one_slab_loses_is_won_back(counted, tmp_path, monkeypatch, capsys):
     """In the slab in the middle, the evidence is changed so that the strip skips a turn from one place on."""
     winds, args, out = counted

@@ -25,7 +25,7 @@ from .turns import cost
 from .volume import web_address
 from .windings import write_windings
 
-CLEAR = 0.75  # share of the links at the seam that must agree on how the papyrus winds
+CLEAR = 0.05  # how much more it must cost to count the papyrus wound the wrong way, as a share of what all links over the end of a turn weigh
 CONFIRMED = 0.5  # share of a turn's places that the other slabs must confirm before the turn counts as confirmed
 COARSE = 2  # every so many rows, a turn is written; its columns lie as far apart as these rows
 OVERVIEW = 8  # the same for the whole strip
@@ -105,12 +105,25 @@ class Count:
         return Slab.of(self.work.get(f"slab_{k:02d}"))
 
     def find_winding(self):
-        """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`."""
-        found = self.work.get("winding", lambda: dict(zip(("seam", "share"), self.slab(self.middle_first[0]).winding(self.workers))))
-        self.seam, share = int(found["seam"]), float(found["share"])
-        self.say(f"the papyrus winds {'inwards' if self.seam < 0 else 'outwards'} as the angle grows ({share:.0%} of the links that tell say so)")
-        if share < CLEAR:
+        """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`.
+
+        A few rows after the other are counted both ways, those in the middle of the scroll first, until one way is clearly the cheaper one.
+        """
+
+        def ask():
+            costs = np.zeros(3)
+            for height, k in ((h, k) for h in (0.5, 0.2, 0.8) for k in self.middle_first):
+                costs += self.slab(k).winding(height)
+                if abs(costs[1] - costs[0]) >= CLEAR * costs[2] > 0:
+                    break
+            return {"costs": costs}
+
+        inwards, outwards, links = self.work.get("winding_costs", ask)["costs"]
+        if not abs(outwards - inwards) >= CLEAR * links > 0:
             raise ValueError("The map does not show clearly which way the papyrus winds. Look at a cross-section and give --winds in or --winds out.")
+        self.seam = -1 if inwards < outwards else 1
+        more = max(inwards, outwards) / max(min(inwards, outwards), 1)
+        self.say(f"the papyrus winds {'inwards' if self.seam < 0 else 'outwards'} as the angle grows (the other way costs {more:.1f} times as much)")
 
     def alone(self, k: int) -> dict:
         """The turns of one slab by its own evidence, and what the strip looks like then."""
