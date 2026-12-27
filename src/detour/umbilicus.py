@@ -91,22 +91,34 @@ def calmest(places: list, cost: list, heights: np.ndarray) -> np.ndarray:
     return np.array([p[i] for p, i in zip(places, reversed(at))])
 
 
-def find_axis(view: View, low: float = 0.0, high: float = np.inf, workers: int = 2) -> Axis:
-    """The axis of the roll in the map seen by `view`, from a little below one height to a little above another, or wherever there is a roll."""
+def cross_section(view: View, z: float) -> tuple[np.ndarray, Section]:
+    """The map around one height: its planes, growing in z, and how the sheets run in them."""
+    planes = np.floor((z + np.array(PLANES)) / view.size - view.half + 0.5).astype(int)
+    h, w = (n // PIXELS * PIXELS for n in view.shape[1:])
+    images = view.read(((0, 0), (0, h), (0, w)), planes=np.unique(np.clip(planes, 0, view.shape[0] - 1)))
+    corner = (view.half - 0.5) * view.size
+    return images, Section.of(images, corner, corner, PIXELS * view.size, PIXELS)
+
+
+def level_for_sections(view: View) -> View:
+    """The finest level of the map that is coarse enough to look at whole cross-sections."""
     while view.size < FINEST and (coarser := view.coarser()):
         view = coarser
+    return view
+
+
+def find_axis(view: View, low: float = 0.0, high: float = np.inf, workers: int = 2) -> Axis:
+    """The axis of the roll in the map seen by `view`, from a little below one height to a little above another, or wherever there is a roll."""
+    view = level_for_sections(view)
     low, high = max(low - EVERY, 0.0), min(high + EVERY, view.shape[0] * view.size)
     none = ValueError("The map shows no roll at these heights, so it has no axis there.")
     if low >= high:
         raise none
     count = max(round((high - low) / EVERY), 1)
-    step, size, corner = (high - low) / count, PIXELS * view.size, (view.half - 0.5) * view.size
-    h, w = (n // PIXELS * PIXELS for n in view.shape[1:])
+    step = (high - low) / count
 
     def look(z):
-        planes = np.floor((z + np.array(PLANES)) / view.size - view.half + 0.5).astype(int)
-        images = view.read(((0, 0), (0, h), (0, w)), planes=np.unique(np.clip(planes, 0, view.shape[0] - 1)))
-        section = Section.of(images, corner, corner, size, PIXELS)
+        section = cross_section(view, z)[1]
         inside = roll(section)
         if not inside.any():
             return 0, None, None
@@ -114,7 +126,7 @@ def find_axis(view: View, low: float = 0.0, high: float = np.inf, workers: int =
         y, x = np.nonzero(warm >= WARM)
         cooler = 1 - warm[y, x]
         kept = np.argsort(cooler, kind="stable")[np.unique(np.linspace(0, len(y) - 1, min(len(y), PLACES)).astype(int))]
-        return int(inside.sum()), np.c_[y, x][kept] * size + corner, cooler[kept] / COOLER
+        return int(inside.sum()), np.c_[y, x][kept] * section.size + section.top, cooler[kept] / COOLER
 
     heights = low + step * (np.arange(count) + 0.5)
     with ThreadPoolExecutor(workers) as pool:
