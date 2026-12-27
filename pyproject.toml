@@ -20,6 +20,7 @@ detour-join = "detour.join:main"
 detour-roll = "detour.roll:main"
 detour-axis = "detour.umbilicus:main"
 detour-layers = "detour.layers:main"
+detour-where = "detour.where:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
