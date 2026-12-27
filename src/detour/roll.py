@@ -46,8 +46,7 @@ from .windings import write_windings
 
 CLEAR = 0.05  # how much more it must cost to count the papyrus wound the wrong way, as a share of what all links over the end of a turn weigh
 CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
-COARSE = 2  # every so many rows, a turn is written; its columns lie as far apart as these rows
-OVERVIEW = 8  # the same for the whole strip
+OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
 
@@ -310,13 +309,13 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
     for t in reversed(range(turns)):
         near = np.concatenate([as_radius(stored[q : q + 1]) if 0 <= q < turns else none for q in (t - 1, t, t + 1)])
         points = turn_points(near[1], near[1 + seam][:, 0], heights, rays)[::-seam, ::-seam]
-        if not wide_enough(points[::COARSE]):
+        if not wide_enough(points):
             continue
-        even = even_columns(points[::COARSE], COARSE * SPACE)
-        area = surface_area(even) * (UNIT * 1e-4) ** 2
+        even = even_columns(points, SPACE)
+        area = surface_area(even[::2, ::2]) * (UNIT * 1e-4) ** 2  # between closer points, their unevenness would count as area
         if area < SMALL:
             continue
-        surface(even, f"turns/t{t:03d}", COARSE * SPACE, turn=t)
+        surface(even, f"turns/t{t:03d}", SPACE, turn=t)
         if wide_enough(points[::OVERVIEW]):
             strip.append(even_columns(points[::OVERVIEW], OVERVIEW * SPACE, crop=False).astype(np.float32))
         kept = np.isfinite(near[1])

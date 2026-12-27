@@ -26,7 +26,9 @@ LEAK = 1e-3  # how well heat flows from sheet to sheet, along a sheet it is up t
 SLANT = 0.1  # how much rays that keep even distances count against rays that meet the sheets squarely
 LEAN = 0.5  # how far a ray may lean over from squarely, as a tangent
 CLOSE = 0.9  # how many rays there must be everywhere along a sheet, as a share of what there would be at even distances
-FIRM, STEPS = 2.0, 20  # how firmly every step towards these two conditions holds on to the last one, and how many steps are taken
+PUSH = 20.0  # how hard these two conditions push at most where they can't be met, in shares of the fewest rays there may be
+FIRM, STEPS = 10.0, 30  # how firmly every step towards them holds on to the last one, and how many steps are taken
+AIR = 0.01  # how much a cell without clear sheet counts, as a share of one with it
 HOLD = 1.0  # how firmly a ray stays where it is in the cross-section next to it
 FIRST = 0.05  # the rays start where this many sheets lie further in
 FAR = 200.0  # largest step that a sheet is thought to make from one ray to the next
@@ -167,9 +169,11 @@ class Section:
 
         Rays that meet the sheets squarely run together where a sheet bends one way and apart where it bends the other way. Rays at
         even distances run along the sheets there, or even back over them. The field weighs one against the other, under two
-        conditions in every cell: no ray leans over by more than `LEAN`, and none is left far from the next one. They are met by
-        turns with the balance of the field (alternating directions, Boyd and others 2011). `before` holds this field in the
-        cross-section next to this one, on the same corners, and y and x of the axis there.
+        conditions: no ray leans over by more than `LEAN`, and none is left far from the next one. They are met by turns with the
+        balance of the field (alternating directions, Boyd and others 2011). In the slit at the core of a flattened roll they can't
+        be met, so cells without sheet count for little and the push of the conditions has a limit: else it grows without end there
+        and bends all rays around. `before` holds this field in the cross-section next to this one, on the same corners, and y and
+        x of the axis there.
         """
         h, w = self.clear.shape
         cy, cx = self.corner(y, x)
@@ -180,7 +184,8 @@ class Section:
         steep = np.maximum(np.hypot(gy, gx), 1e-300)
         gy, gx = (gy / steep).ravel(), (gx / steep).ravel()
         area = np.searchsorted(np.sort(top[used]), top) + 1.0  # cells further in: rays shall keep even distances most of all far out
-        weight = np.where(used, area / used.sum(), 0.0).ravel()
+        paper = np.clip(ndi.gaussian_filter(self.sheet, 0.7) / 0.15, 0, 1) * np.clip(self.clear / 0.5, 0, 1)
+        weight = (np.where(used, area / used.sum(), 0.0) * np.maximum(paper, AIR)).ravel()
         _, at, line = self.lines(heat, 200)
         least = np.where(at >= 0, CLOSE / np.maximum(ndi.gaussian_filter1d(line, 2, mode="nearest"), 1.0)[at], 0.0)
         flow, corners = _flow(gy, gx, (1 + FIRM) * weight, (SLANT + FIRM) * weight), _corners(h, w)
@@ -206,9 +211,10 @@ class Section:
             out = under(load + np.bincount(corners.ravel(), push.ravel(), heat.size))
             at_corners = np.nan_to_num(out).ravel()[corners] + shift
             dy, dx = by @ at_corners, bx @ at_corners
-            slopes = np.stack([dy * gy + dx * gx, dy * gx - dx * gy])
-            wish = np.stack(_allowed(*(slopes + owed), least))
-            owed += slopes - wish
+            slopes = np.stack([dy * gy + dx * gx, dy * gx - dx * gy]) + owed
+            owed = slopes - np.stack(_allowed(*slopes, least))
+            owed *= np.minimum(1, PUSH * least / np.maximum(np.hypot(*owed), 1e-300))
+            wish = slopes - owed
         if before is None:
             out -= np.angle(np.exp(2j * np.pi * (out - angle)[np.isfinite(out)]).mean()) / (2 * np.pi)
         return out

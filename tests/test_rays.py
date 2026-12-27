@@ -40,7 +40,7 @@ def test_rays_meet_the_sheets_squarely(pressed):
 
 
 def test_every_ray_meets_every_turn_once(pressed):
-    """From the second turn on: the rays begin where a little papyrus lies further in, so that some of them may pass the first."""
+    """All but one in a thousand: where a voxel of the map sticks out, a ray may touch a sheet twice within its thickness."""
     scroll, rays = pressed
     lines = find_lines(scroll.map, rays, HEIGHTS)
     at = np.repeat(np.arange(lines.count.size), lines.count.ravel())
@@ -53,7 +53,7 @@ def test_every_ray_meets_every_turn_once(pressed):
     np.add.at(met, (at, whole), 1)
     seam = np.isin(np.arange(len(met)), at[(angle < 0.01) | (angle > 0.99)])  # where a turn ends and the next begins
     assert seam.mean() < 0.1 and np.abs(turn - whole)[~seam[at]].max() * PITCH < 3.5  # a map's voxel is 2 units wide
-    assert np.mean((met[~seam, 1:TURNS] == 1).all(1)) > 0.999 and met[~seam, 0].max() == 1 and met[~seam, TURNS].max() == 0
+    assert np.mean((met[~seam, :TURNS] == 1).all(1)) > 0.999 and met[~seam, TURNS].max() == 0
 
 
 def test_no_ray_runs_back_in_a_fold():

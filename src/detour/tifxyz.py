@@ -33,8 +33,8 @@ def even_columns(layers: np.ndarray, spacing: float = SPACING, crop: bool = True
     t = np.clip(f - j, 0, 1)[None, :, None]
     layers = layers[rows[0] : rows[-1] + 1]
     left, right = layers[:, j], layers[:, j + 1]
-    # a column that falls on a ray needs only that ray, so holes do not grow
-    return np.where(t < 1e-6, left, np.where(t > 1 - 1e-6, right, (1 - t) * left + t * right))
+    between = (1 - t) * left + t * right
+    return np.where(np.isfinite(between), between, np.where(t < 0.5, left, right))  # at an edge the nearer ray is enough, so holes do not grow
 
 
 def even_grid(sheet):

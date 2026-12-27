@@ -59,14 +59,14 @@ def test_every_turn_lies_on_its_own_papyrus(counted):
 
 def test_the_area_is_that_of_the_papyrus(counted):
     winds, _, out = counted
-    a, step = np.linspace(0, 1, 721), 16 * UNIT * 1e-4
+    a, step = np.linspace(0, 1, 721), slabs.SPACE * UNIT * 1e-4
     for k, row in enumerate(table(out)):
         r = radius(k, a, winds) * UNIT * 1e-4
         length = np.hypot(r[1:] * np.cos(np.pi / 360) - r[:-1], r[1:] * np.sin(np.pi / 360)).sum()
-        high = (len(surface(f"{out}/turns/t{row['turn']:03.0f}")) - 1) * step
+        high = (len(surface(f"{out}/turns/t{row['turn']:03.0f}")) - 1) // 2 * 2 * step  # every second row is measured
         assert high > 1.3
-        # the last column may lie a step before the end of the turn, and one more is ragged at the end of the strip
-        assert (length - 2 * step) * high < row["area_cm2"] * 1.005 < length * high * 1.01
+        # the last two columns may lie before the end of the turn, and two more are ragged at the end of the strip
+        assert (length - 4 * step) * high < row["area_cm2"] * 1.005 < length * high * 1.01
 
 
 def test_the_other_heights_confirm_every_turn_but_the_last(counted):
@@ -182,7 +182,7 @@ def test_the_way_the_papyrus_winds_is_found_or_asked_for(counted, tmp_path, monk
     monkeypatch.setattr(slabs, "ROWS", 64)
     monkeypatch.setattr(slabs, "PART", 32)
     monkeypatch.setattr(slabs.Slab, "winding", ask)
-    monkeypatch.setattr(roll, "CLEAR", 2.0)
+    monkeypatch.setattr(roll, "CLEAR", 2.1)  # out of reach: the wrong way, a sheet is two turns off at most where it goes on
     assert roll.main([new if v == out else v for v in args]) == 1
     assert "--winds in or --winds out" in capsys.readouterr().err
     assert len(set(asked)) == len(asked) == 9
