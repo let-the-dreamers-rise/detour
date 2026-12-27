@@ -11,7 +11,7 @@ from importlib import resources
 import numba
 import numpy as np
 
-from .lines import RAYS
+from .rays import RAYS
 
 PLACES = 72  # places per turn of the strip
 HIGH = 64  # rows of the grid in one code
@@ -21,6 +21,7 @@ SHIFTS = np.arange(-4, 5)  # turns by which two counts may differ
 CHANGE = 25.0  # how much more likely two counts must be to part by a turn before that is believed, as a logarithm
 SURE = 8.0  # the same for a single place to count as certain
 KNOWN = 0.5  # share of the places around it that must point to the same shift before a place can be certain
+BETWEEN = 4 * PLACES  # places between two certain ones over which the turns of two counts are still compared
 
 
 @dataclass
@@ -176,6 +177,48 @@ def compare(codes, others, judge: Likeness) -> tuple[np.ndarray, np.ndarray]:
     odds = _filled(np.where(seen > 0, odds / np.maximum(seen, 1), np.nan))
     shift, sure = best_shifts(odds, judge.reach)
     return shift, np.where(recognised(odds, shift) >= KNOWN, sure, 0.0)
+
+
+def renumbered(codes: np.ndarray, by: int) -> np.ndarray:
+    """Codes of a strip whose turns all get numbers higher by `by`. What falls below turn 0 is left out."""
+    if by < 0:
+        return codes[:, -by * PLACES :]
+    return np.concatenate([np.full((len(codes), by * PLACES, codes.shape[2]), np.nan), codes], 1)
+
+
+def _around(shift: np.ndarray, sure: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The shifts of the nearest certain places half a turn or more before and after every place; NaN where these lie too far apart."""
+    at = np.flatnonzero(sure >= SURE)
+    before, after = np.full((2, len(shift)), np.nan)
+    if len(at):
+        x = np.arange(len(shift))
+        a = at[np.maximum(np.searchsorted(at, x - PLACES // 2, "right") - 1, 0)]
+        b = at[np.minimum(np.searchsorted(at, x + PLACES // 2), len(at) - 1)]
+        known = (a <= x) & (x <= b) & (b - a <= BETWEEN)
+        before[known], after[known] = shift[a[known]], shift[b[known]]
+    return before, after
+
+
+def confirmed(codes: list, alone: list, judge: Likeness) -> list[np.ndarray]:
+    """For every height, the places that the other heights confirm, by the evened `codes` of its count and those of each height counted `alone`.
+
+    Two things must hold. The number of the turn means the same papyrus at no fewer of the other heights than any other number does, and at
+    one at least. And from half a turn before the place to half a turn after it, more of the others show as many turns as this
+    count than show more. Heights counted together share their mistakes, so for this each of them is asked by its count alone. If
+    that shows fewer turns it tells nothing: sheets that touch hide a turn, and hardly anything adds one.
+    """
+    known = []
+    for k, code in enumerate(codes):
+        same, steps = np.zeros((len(SHIFTS), len(code[0])), int), np.zeros(len(code[0]), int)
+        for j in range(len(codes)):
+            if j != k:
+                before, after = _around(*compare(code, codes[j], judge))
+                same += (before == SHIFTS[:, None]) & (after == SHIFTS[:, None])
+                before, after = _around(*compare(code, alone[j], judge))
+                steps += (after == before) - 1 * (after > before)
+        here = same[SHIFTS == 0][0]
+        known.append((here > 0) & (here == same.max(0)) & (steps > 0))
+    return known
 
 
 def _laid(codes: np.ndarray, short: np.ndarray) -> np.ndarray:

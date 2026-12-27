@@ -68,7 +68,7 @@ def test_parts_give_the_same_cost_as_all_at_once():
         rng = np.random.default_rng(seed)
         up, down = rng.integers(1, 40, len(a)) / 20, rng.integers(1, 40, len(a)) / 20
         parts = [j // 4 * 3 + t // 4, j // 16]
-        x = number_in_parts(len(t), a, b, d, up, down, parts, link, threads=2)
+        x, _ = number_in_parts(len(t), a, b, d, up, down, parts, link, threads=2)
         assert cost(x, a, b, d, up, down) == pytest.approx(cost(number(len(t), a, b, d, up, down), a, b, d, up, down))
 
 

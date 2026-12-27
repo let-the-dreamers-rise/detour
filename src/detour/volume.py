@@ -53,7 +53,7 @@ class Prediction:
         self.path = (web_address(path) or path).rstrip("/")
         self.threads = threads
         self._meta = {}
-        self._kept = collections.OrderedDict()
+        self._kept, self._coming = collections.OrderedDict(), {}
         self._kept_bytes = self.received = 0
         self._lock = threading.Lock()
         self._reported = time.monotonic()
@@ -70,26 +70,41 @@ class Prediction:
         return download(f"{self.path}/{key}")
 
     def _chunk(self, key: str) -> bytes | None:
-        """Like `_get`, but downloads a chunk only once while it is among the last `KEEP_BYTES` used."""
+        """Like `_get`, but downloads a chunk only once while it is among the last `KEEP_BYTES` used, however many threads ask for it."""
         if not self.remote:
             return self._get(key)
         with self._lock:
             if key in self._kept:
                 self._kept.move_to_end(key)
                 return self._kept[key]
-        raw = self._get(key)
+            coming, first = self._coming.get(key), key not in self._coming
+            if first:
+                coming = self._coming[key] = cf.Future()
+        if not first:
+            return coming.result()
+        try:
+            raw = self._get(key)
+        except BaseException as e:
+            with self._lock:
+                del self._coming[key]
+            coming.set_exception(e)
+            raise
+        self._keep(key, raw)
+        coming.set_result(raw)
+        return raw
+
+    def _keep(self, key: str, raw: bytes | None):
         size = len(raw or b"")
         with self._lock:
+            del self._coming[key]
             self.received += size
-            if key not in self._kept:
-                self._kept[key] = raw
-                self._kept_bytes += size
+            self._kept[key] = raw
+            self._kept_bytes += size
             while self._kept_bytes > KEEP_BYTES:
                 self._kept_bytes -= len(self._kept.popitem(last=False)[1] or b"")
             if time.monotonic() - self._reported > REPORT_SECONDS:
                 self._reported = time.monotonic()
                 print(f"downloading {self.path.rsplit('/', 1)[-1]}: {self.received / 1e6:,.0f} MB so far", file=sys.stderr, flush=True)
-        return raw
 
     def meta(self, level: int) -> dict:
         if level not in self._meta:
@@ -164,6 +179,14 @@ class View:
     @property
     def chunks(self):
         return self.volume.meta(self.level)["chunks"]
+
+    def coarser(self) -> "View | None":
+        """The next level, whose voxels are twice as large, if there is one."""
+        try:
+            self.volume.meta(self.level + 1)
+        except FileNotFoundError:
+            return None
+        return View(self.volume, self.level + 1, 2 * self.size, (1 + 2 * self.half) / 4)
 
     def read(self, box, only=None, planes=None) -> np.ndarray:
         return self.volume.read(self.level, box, only, planes)

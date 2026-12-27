@@ -7,7 +7,7 @@ import shutil
 import numpy as np
 import pytest
 import tifffile
-from small_roll import PITCH, TURNS, axis_at, radius, write_scroll
+from small_roll import PITCH, TURNS, axis_at, radius, round_the_core, write_scroll
 
 from detour import roll, slabs
 from detour.barcode import PLACES, place
@@ -72,12 +72,66 @@ def test_the_area_is_that_of_the_papyrus(counted):
 def test_the_other_heights_confirm_every_turn_but_the_last(counted):
     winds, _, out = counted
     rows = table(out)
-    assert all(row["confirmed"] > 0.9 for row in rows[:-1])
+    assert all(row["confirmed_cm2"] == row["area_cm2"] for row in rows[:-1])
     with open(f"{out}/roll.json") as f:
         found = json.load(f)
     assert found["winds"] == winds and found["turns"] == TURNS and len(found["slabs"]) == 3
+    assert all(slab["confirmed"] > 0.9 for slab in found["slabs"])
     assert found["area_cm2_of_largest_piece"] > 0.99 * found["area_cm2"]
-    assert sum(r["area_cm2"] for r in rows[:-1]) <= found["area_cm2_on_confirmed_turns"] + 0.01 <= found["area_cm2"] + 0.02
+    assert sum(r["area_cm2"] for r in rows[:-1]) <= found["area_cm2_confirmed"] + 0.01 <= found["area_cm2"] + 0.02
+
+
+def again(counted, folder, monkeypatch, change, without=()):
+    """The run once more in another folder, from its finished steps after `change` had its way with that folder; returns its table."""
+    _, args, out = counted
+    monkeypatch.setattr(slabs, "ROWS", 64)
+    monkeypatch.setattr(slabs, "PART", 32)
+    new = f"{folder}/out"
+    shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns(*without))
+    change(f"{new}/work")
+    assert roll.main([new if v == out else v for v in args]) == 0
+    return table(new)
+
+
+def changed(path, **changes):
+    """Changes some arrays of a file: `changes` holds a function for each."""
+    with np.load(path) as f:
+        arrays = dict(f)
+    np.savez(path, **arrays | {k: change(arrays[k]) for k, change in changes.items()})
+
+
+def first_turn(out):
+    return min(int(name[1:]) for name in os.listdir(f"{out}/turns"))
+
+
+def confirmed_shares(rows, first):
+    return {int(r["turn"]) - first: r["confirmed_cm2"] / r["area_cm2"] for r in rows}
+
+
+def test_a_slab_that_counts_wrong_is_not_confirmed(counted, tmp_path, monkeypatch):
+    """In the slab in the middle, all turns from the fifth on get the number of the next one, though each slab alone counts right."""
+    first = first_turn(counted[2])
+
+    def raised(turn):
+        return turn + (turn >= first + 5)
+
+    rows = again(counted, tmp_path, monkeypatch, lambda work: changed(f"{work}/turns.npz", turn_1=raised), ("sheets*",))
+    share = confirmed_shares(rows, first)
+    assert all(share[k] == 1 for k in range(3))  # close to the wrong turns, less is recognised
+    assert all(share[k] == pytest.approx(2 / 3, abs=0.02) for k in range(7, TURNS - 1))
+
+
+def test_a_mistake_that_all_slabs_share_is_not_confirmed(counted, tmp_path, monkeypatch):
+    """Counted together, slabs can agree on a wrong count. What each shows alone tells where: at the turns beside the mistake."""
+    first = first_turn(counted[2])
+
+    def raised(turn):
+        return turn + (turn >= first + 4)
+
+    rows = again(counted, tmp_path, monkeypatch, lambda work: changed(f"{work}/turns.npz", **{f"turn_{k}": raised for k in range(3)}), ("sheets*",))
+    share = confirmed_shares(rows, first)
+    assert share[3] == share[5] == 0
+    assert all(share[k] == 1 for k in [0, 1, *range(7, TURNS)])  # less is recognised close to the mistake
 
 
 def test_the_strip_reads_from_the_outside_to_the_core(counted):
@@ -167,6 +221,35 @@ def test_a_turn_that_one_slab_loses_is_won_back(counted, tmp_path, monkeypatch, 
     assert len(table(new)) == TURNS
 
 
+def test_a_slab_with_wrong_evidence_does_not_drag_the_others_along(counted, tmp_path, monkeypatch):
+    """The slab in the middle takes every third turn for a part of the one before, all the way round, and its barcode is noise."""
+    _, _, out = counted
+    with np.load(f"{out}/work/turns.npz") as f:
+        right = {k: f[k].astype(int) for k in f.files}
+    first = first_turn(out)
+
+    def spoil(work):
+        with np.load(f"{work}/slab_01.npz") as f:
+            slab = dict(f)
+        turn = right["turn_1"][slab["inner"]] - first
+        merged = (turn % 3 == 2) & (right["turn_1"][slab["outer"]] - right["turn_1"][slab["inner"]] == 1)
+        slab["up"][:, merged], slab["down"][:, merged] = 0, 0
+        slab["up"][0, merged] = 5
+        slab["readings"] = np.random.default_rng(0).normal(size=slab["readings"].shape).astype("f2")
+        np.savez(f"{work}/slab_01.npz", **slab)
+
+    again(counted, tmp_path, monkeypatch, spoil, ("alone_01*", "strip*", "turns*", "sheets*"))
+    with np.load(f"{tmp_path}/out/work/alone_01.npz") as f, np.load(f"{tmp_path}/out/work/turns.npz") as g, np.load(f"{out}/work/slab_01.npz") as h:
+        alone, found, inner = f["turn"].astype(int), {k: g[k].astype(int) for k in g.files}, h["inner"]
+    whole = (right["turn_1"][inner] >= first) & (right["turn_1"][inner] < first + TURNS)  # not the crumbs in the core
+    assert np.ptp(alone[inner][whole]) == TURNS - 4  # by its own evidence that slab has three turns too few
+    for k in (0, 2):
+        with np.load(f"{out}/work/slab_{k:02d}.npz") as f:
+            lines = np.bincount(f["patch"][f["patch"] >= 0], minlength=len(right[f"turn_{k}"]))
+        off = found[f"turn_{k}"] - right[f"turn_{k}"]
+        assert lines[off == np.median(np.repeat(off, lines))].sum() > 0.99 * lines.sum()
+
+
 def test_one_slab_alone_claims_no_confirmation(counted, tmp_path, monkeypatch, capsys):
     winds, args, _ = counted
     monkeypatch.setattr(slabs, "PART", 32)
@@ -174,9 +257,10 @@ def test_one_slab_alone_claims_no_confirmation(counted, tmp_path, monkeypatch, c
     assert roll.main(args) == 0
     assert "confirm" not in capsys.readouterr().out
     assert len(table(tmp_path / "one")) == TURNS
-    assert all(row["confirmed"] is None for row in table(tmp_path / "one"))
+    assert all(row["confirmed_cm2"] is None for row in table(tmp_path / "one"))
     with open(tmp_path / "one/roll.json") as f:
-        assert json.load(f)["area_cm2_on_confirmed_turns"] is None
+        found = json.load(f)
+    assert found["area_cm2_confirmed"] is None and found["slabs"][0]["confirmed"] is None
 
 
 def test_wrong_inputs_are_named(counted, tmp_path, capsys):
@@ -193,3 +277,20 @@ def test_wrong_inputs_are_named(counted, tmp_path, capsys):
     ):
         assert roll.main(change) == 1
         assert words in capsys.readouterr().err
+
+
+def test_a_pressed_roll_is_counted_too(tmp_path):
+    """Straight rays from its middle run along the sheets where these turn back."""
+    args = [*write_scroll(str(tmp_path), "out", pressed=True), "-o", str(tmp_path / "out"), "--winds", "out", "--workers", "2"]
+    assert roll.main(args) == 0
+    names = sorted(os.listdir(tmp_path / "out/turns"))
+    first = int(names[0][1:])
+    assert names == [f"t{first + k:03d}" for k in range(TURNS)]
+    for k, name in enumerate(names):
+        x, y, z = np.moveaxis(surface(tmp_path / "out/turns" / name), -1, 0)
+        r, a = round_the_core(x, y, z, pressed=True)
+        turn = (r - radius(0, a, "out")) / PITCH
+        assert np.nanmax(np.abs(turn - np.round(turn))) * PITCH < (2.5 if k else 5)  # some rays begin close to the innermost turn
+        assert np.isfinite(r).mean() > 0.95
+        along = np.round(turn) + a - k  # way along the strip in turns of the roll; the turns of the command begin at another angle
+        assert 0 < np.nanmin(along) and np.nanmax(along) < 1.06

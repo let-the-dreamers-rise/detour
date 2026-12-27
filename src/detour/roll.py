@@ -1,9 +1,9 @@
 """The `detour-roll` command: gives every piece of papyrus in a scroll its turn of the roll, and writes the roll as one strip.
 
 A scroll is one sheet, wound up, so a piece has its place once its turn is known. The roll is counted slab by slab
-(`slabs.py`). The strip looks the same at every height, which shows where a slab lost a turn (`barcode.py`). All slabs are then
-counted again, with that as a weak hint and with links to the slabs below and above. Finished steps stay in the folder `work`,
-so a run that was stopped goes on from there.
+(`slabs.py`). The strip looks the same at every height, which shows where a slab lost a turn (`barcode.py`). With that as a weak
+hint and with links from slab to slab, all slabs are then counted together. Finished steps stay in the folder `work`, so a run
+that was stopped goes on from there.
 """
 
 import argparse
@@ -15,18 +15,37 @@ import time
 
 import numpy as np
 
-from .barcode import PLACES, SURE, Likeness, changes, common_strip, compare, evened
-from .between import Judge, brightness
-from .lines import RAYS, UNIT, across_border
-from .sheets import clean_sheets, cut_jumps, piece_shares
-from .slabs import FINE, LINK, SPACE, Scroll, Slab, open_scroll, reach, slab_heights
+from .barcode import (
+    PLACES,
+    Likeness,
+    changes,
+    common_strip,
+    confirmed,
+    evened,
+    renumbered,
+)
+from .between import BEYOND, Judge, brightness
+from .lines import UNIT, across_border, expected
+from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
+from .sheets import Course, clean_sheets, cut_jumps, piece_shares, sheet_lines
+from .slabs import (
+    FINE,
+    LINK,
+    SCALE,
+    SPACE,
+    Scroll,
+    Slab,
+    open_scroll,
+    reach,
+    slab_heights,
+)
 from .tifxyz import even_columns, surface_area, write_surface
-from .turns import cost
+from .turns import cost, number
 from .volume import web_address
 from .windings import write_windings
 
 CLEAR = 0.05  # how much more it must cost to count the papyrus wound the wrong way, as a share of what all links over the end of a turn weigh
-CONFIRMED = 0.5  # share of a turn's places that the other slabs must confirm before the turn counts as confirmed
+CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
 COARSE = 2  # every so many rows, a turn is written; its columns lie as far apart as these rows
 OVERVIEW = 8  # the same for the whole strip
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
@@ -70,23 +89,40 @@ class Work:
 class Count:
     """The count of a scroll's turns, step by step."""
 
-    def __init__(self, scroll: Scroll, heights: list, work: Work, judge: Judge, workers: int, say):
+    def __init__(self, scroll: Scroll, heights: list, work: Work, judge: Judge, straight: bool, workers: int, say):
         self.scroll, self.heights, self.work, self.judge, self.workers, self.say = scroll, heights, work, judge, workers, say
+        self.rays = self._drawn(straight)
         self.likeness = Likeness.load()
         self.full = self._read()
         self.middle_first = sorted(self.full, key=lambda k: abs(k - self.full[len(self.full) // 2]))
         self.seam = 0
 
+    def _drawn(self, straight: bool) -> Rays:
+        """The rays of the whole scroll: bent, so that they meet the sheets squarely, or straight ones from the axis."""
+
+        def draw():
+            low, high = self.heights[0][0], self.heights[-1][-1]
+            far = reach(self.scroll, np.concatenate(self.heights))
+            if straight:
+                rays = straight_rays(self.scroll.axis, low, high, far + BEYOND + KNOT)
+            else:
+                rays = draw_rays(self.scroll.map, self.scroll.axis, low, high, far, self.workers)
+                self.say(f"rays drawn in {len(rays.heights)} cross-sections")
+            if rays.length * FINE >= 2**16:
+                raise ValueError(f"The map reaches {far * UNIT / 1000:.0f} mm from the axis. Check the axis and the size of the voxels.")
+            return {"heights": rays.heights, "way": rays.way}
+
+        return Rays(**self.work.get("rays", draw))
+
     def _read(self) -> list[int]:
         """Reads every slab, the middle one first, and returns the numbers of those that hold sheets."""
         scroll, work, n = self.scroll, self.work, len(self.heights)
-        far = float(work.get("reach", lambda: {"far": reach(scroll, np.concatenate(self.heights))})["far"])
 
         def light(lines):
-            return work.get("brightness", lambda: {"light": brightness(scroll.scan, scroll.axis, lines)})["light"]
+            return work.get("brightness", lambda: {"light": brightness(scroll.scan, self.rays, lines)})["light"]
 
         def read(k):
-            slab = Slab.read(scroll, self.heights[k], far, self.judge, self.likeness.names, light, self.workers)
+            slab = Slab.read(scroll, self.rays, self.heights[k], self.judge, self.likeness.names, light, self.workers)
             self.say(
                 f"slab {k + 1} of {n}: " + (f"{len(slab.ring.lines.radius):,} lines in {slab.ring.patches:,} patches" if slab else "nothing there")
             )
@@ -130,9 +166,9 @@ class Count:
 
         def make():
             slab = self.slab(k)
-            turn = slab.count(self.seam, self.workers)
+            turn, flow = slab.count(self.seam, self.workers)
             self.say(f"slab {k + 1}: {turn.max() + 1} turns by its own evidence")
-            return {"turn": turn.astype(np.int16), "codes": slab.codes(turn, self.seam)}
+            return {"turn": turn.astype(np.int16), "flow": flow, "codes": slab.codes(turn, self.seam)}
 
         return self.work.get(f"alone_{k:02d}", make)
 
@@ -151,57 +187,72 @@ class Count:
 
     def _border(self, k: int):
         """Links between slab k and the one on top of it."""
-        return self.work.get(f"border_{k:02d}", lambda: dict(zip("abw", across_border(self.slab(k).ring, self.slab(k + 1).ring))))
+        return self.work.get(f"border_{k:02d}", lambda: dict(zip("abw", across_border(self.slab(k).ring, self.slab(k + 1).ring, self.rays))))
 
     def together(self) -> dict:
-        """The turns of every slab, counted again with what the others say; the innermost turn of all is 0."""
+        """The turns of all slabs in one count: by the evidence of each, the links over their borders and what the others say.
+
+        The innermost turn of all is 0. Counted one after the other instead, a crushed slab would drag its neighbours along.
+        """
 
         def make():
-            strip, turns, hints, low = self.compare(), {}, {}, 0
-            for again in (False, True):
-                for k in self.middle_first:
-                    slab = self.slab(k)
-                    if not again:
-                        turn = self.alone(k)["turn"].astype(int)
-                        start, hints[k] = slab.corrected(turn, strip[f"short_{k}"], strip[f"sure_{k}"], self.seam)
-                    else:
-                        start = turns[k]
-                    outside = [hints[k]]
-                    if k - 1 in turns:
-                        v = self._border(k - 1)
-                        outside.append((v["b"], turns[k - 1][v["a"]], LINK * v["w"]))
-                    if k + 1 in turns:
-                        v = self._border(k)
-                        outside.append((v["a"], turns[k + 1][v["b"]], LINK * v["w"]))
-                    turns[k] = slab.count_again(self.seam, start, outside)
-                    low = min(low, int(turns[k][slab.pairs.inner].min()))
-                self.say("all slabs counted " + ("a second time with the others" if again else "with the slabs next to them"))
-            return {f"turn_{k}": (v - low).astype(np.int16) for k, v in turns.items()}
+            strip, borders = self.compare(), {k: self._border(k) for k in self.full if k + 1 in self.full}
+            first, wishes, inner, start = {}, [], [], [np.zeros(1, int)]
+            many = 1  # piece 0 stands for turn 0 of the strip
+
+            def wish(a, b, d, up, down, flow=0):
+                kinds = ("i4", "i4", "i4", "f4", "f4", "i4")
+                wishes.append([np.broadcast_to(v, len(b)).astype(kind) for v, kind in zip((a, b, d, up, down, flow), kinds)])
+
+            for k in self.full:
+                slab = self.slab(k)
+                own = self.alone(k)
+                turn, (patch, hint, weight) = slab.corrected(own["turn"].astype(int), strip[f"short_{k}"], strip[f"sure_{k}"], self.seam)
+                a, b, d, up, down, _ = slab.wishes(self.seam)
+                wish(a + many, b + many, d, up, down, own["flow"])
+                wish(0, patch + many, hint, weight, weight)
+                if k - 1 in first:
+                    v = borders[k - 1]
+                    wish(v["a"] + first[k - 1], v["b"] + many, 0, LINK * v["w"], LINK * v["w"])
+                inner.append(np.unique(slab.pairs.inner) + many)
+                start.append(turn)
+                first[k] = many
+                many += slab.ring.patches
+            self.say(f"counting all slabs together: {many - 1:,} patches")
+            *wishes, flow = (np.concatenate(v) for v in zip(*wishes))
+            turn = number(many, *wishes, np.concatenate(start), flow, SCALE)
+            turn -= turn[np.concatenate(inner)].min()
+            return {f"turn_{k}": v.astype(np.int16) for k, v in zip(self.full, np.split(turn, [first[k] for k in self.full])[1:])}
 
         if len(self.full) == 1:
             return {f"turn_{self.full[0]}": self.alone(self.full[0])["turn"]}
         return self.work.get("turns", make)
 
     def report(self, turns: dict) -> tuple[list[dict], np.ndarray]:
-        """What each slab's count costs, and for every turn the share of its places where the other slabs confirm it (NaN: none to ask)."""
-        slabs, codes, number = [], {}, 1 + max(int(v.max()) for v in turns.values())
+        """What each slab's count costs and how much of it is confirmed, and the confirmed share of every turn's places in each slab: slabs x turns.
+
+        The other slabs are asked twice, by the turns they have now and by what each shows on its own evidence alone, see
+        `barcode.confirmed`. The share is NaN where nothing is seen or there is no other slab to ask.
+        """
+        slabs, codes, alone, number = [], [], [], 1 + max(int(v.max()) for v in turns.values())
         for k in self.full:
-            slab, turn = self.slab(k), turns[f"turn_{k}"].astype(int)
+            slab, turn, own = self.slab(k), turns[f"turn_{k}"].astype(int), self.alone(k)
             a, b, d, up, down, link = slab.wishes(self.seam)
             parted = float(up[link][(turn[b] - turn[a] != d)[link]].sum() / max(up[link].sum(), 1e-9))
             z = self.heights[k][[0, -1]] * self.scroll.pace
-            slabs.append({"z": z.tolist(), "lines": len(slab.ring.lines.radius), "cost": cost(turn, a, b, d, up, down), "links_parted": parted})
-            codes[k] = [evened(v) for v in slab.codes(turn, self.seam)]
-        agree, seen = np.zeros(number), np.zeros(number)
-        for k in self.full:
-            others = [c for q in self.full if q != k for c in codes[q]]
-            if others:
-                shift, sure = compare(codes[k], others, self.likeness)
-                met = np.any([np.isfinite(c[:, 0]) for c in codes[k]], 0)
-                t = np.arange(len(met)) // PLACES
-                agree += np.bincount(t, met & (shift == 0) & (sure >= SURE), number)[:number]
-                seen += np.bincount(t, met, number)[:number]
-        return slabs, np.where(seen > 0, agree / np.maximum(seen, 1), np.nan)
+            about = {"z": z.tolist(), "lines": len(slab.ring.lines.radius), "cost": cost(turn, a, b, d, up, down)}
+            slabs.append(about | {"links_parted": parted, "confirmed": None})
+            codes.append([evened(v) for v in slab.codes(turn, self.seam)])
+            by, which = np.unique(turn - own["turn"], return_inverse=True)
+            alone.append([evened(v) for v in renumbered(own["codes"], int(by[np.bincount(which, slab.sizes()).argmax()]))])
+        shares = np.full((len(self.heights), number), np.nan)
+        for k, about, code, known in zip(self.full, slabs, codes, confirmed(codes, alone, self.likeness)) if len(self.full) > 1 else ():
+            met = np.any([np.isfinite(c[:, 0]) for c in code], 0)
+            about["confirmed"] = float((met & known).sum() / max(met.sum(), 1))
+            t = np.arange(len(met)) // PLACES
+            seen, agree = (np.bincount(t, v, number)[:number] for v in (met, met & known))
+            shares[k] = np.where(seen > 0, agree / np.maximum(seen, 1), np.nan)
+        return slabs, shares
 
     def sheets(self, turns: dict) -> np.ndarray:
         """Radius of every turn at every row and ray in steps of 1 / `FINE` of a unit, 0 where nothing is kept; stays on disk."""
@@ -210,13 +261,14 @@ class Count:
         out = np.lib.format.open_memmap(self.work.path("sheets.npy"), "w+", np.uint16, shape)
         for k in self.full:
             ring, turn = self.slab(k).ring, turns[f"turn_{k}"].astype(np.int32)
-            sheet, _ = clean_sheets(ring.lines, np.where(ring.patch >= 0, turn[ring.patch], -1), shape[0], self.seam)
+            sheet, _ = clean_sheets(ring.lines, np.where(ring.patch >= 0, turn[ring.patch], -1), expected(ring.lines, self.rays), shape[0], self.seam)
             out[:, first[k] : first[k + 1]] = np.where(np.isfinite(sheet), np.round(sheet * FINE), 0)
             self.say(f"slab {k + 1}: sheets laid out")
         for row in first[1:-1]:
             near = slice(max(row - 8, 0), row + 8)
             part = as_radius(out[:, near])
-            cut_jumps(part, self.seam)
+            lines, turn = sheet_lines(part, np.concatenate(self.heights)[near])
+            cut_jumps(part, Course.of(lines, turn, expected(lines, self.rays), shape[0], self.seam), self.seam)
             out[:, near] = np.where(np.isfinite(part), out[:, near], 0)
         return out
 
@@ -226,12 +278,11 @@ def as_radius(stored) -> np.ndarray:
     return np.where(stored > 0, stored / np.float32(FINE), np.float32(np.nan))
 
 
-def turn_points(radius, beside, heights, axis) -> np.ndarray:
+def turn_points(radius, beside, heights, rays: Rays) -> np.ndarray:
     """Points of a turn, rows x rays x xyz. `beside`, the first ray of the turn that it goes on as, is one more column."""
-    r = np.c_[radius, beside]
-    angle, centre = np.arange(RAYS + 1) / RAYS * 2 * np.pi, axis.at(heights)
-    x, y = centre[:, :1] + r * np.cos(angle), centre[:, 1:] + r * np.sin(angle)
-    return np.dstack([x, y, np.where(np.isfinite(r), np.asarray(heights)[:, None], np.nan)])
+    r, z = np.c_[radius, beside], np.asarray(heights, float)[:, None]
+    points = rays.place(z, np.arange(RAYS + 1) % RAYS, r)
+    return np.dstack([points[..., ::-1], np.where(np.isfinite(r), z, np.nan)])
 
 
 def wide_enough(points) -> bool:
@@ -239,13 +290,16 @@ def wide_enough(points) -> bool:
     return bool(np.isfinite(np.diff(points[..., 0], axis=1)).any())
 
 
-def write_roll(args, scroll: Scroll, heights, stored, seam: int, confirmed) -> list[dict]:
+def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int, shares) -> list[dict]:
     """Writes every turn and the whole strip as surfaces and the turn numbers for the spiral fitter; returns a row for every turn.
 
+    `slabs` holds the heights of each slab, and `shares` how much of each turn is confirmed there. A turn's confirmed area is
+    the part of it in slabs where at least `CONFIRMED` of its places are, and None where there was no other slab to ask.
     The strip runs from the outside of the roll on the left to its core on the right. Where the papyrus winds outwards, the
     scroll lay upside down in the scanner, and both sides are turned round.
     """
-    turns, pace, um = len(stored), scroll.pace, UNIT / scroll.pace
+    turns, pace, um, heights = len(stored), scroll.pace, UNIT / scroll.pace, np.concatenate(slabs)
+    slab, asked = np.repeat(np.arange(len(slabs)), [len(z) for z in slabs]), bool(np.isfinite(shares).any())
     none, rows, strip = np.full((1, *stored.shape[1:]), np.nan, np.float32), [], []
 
     def surface(points, name, step, **more):
@@ -253,7 +307,7 @@ def write_roll(args, scroll: Scroll, heights, stored, seam: int, confirmed) -> l
 
     for t in reversed(range(turns)):
         near = np.concatenate([as_radius(stored[q : q + 1]) if 0 <= q < turns else none for q in (t - 1, t, t + 1)])
-        points = turn_points(near[1], near[1 + seam][:, 0], heights, scroll.axis)[::-seam, ::-seam]
+        points = turn_points(near[1], near[1 + seam][:, 0], heights, rays)[::-seam, ::-seam]
         if not wide_enough(points[::COARSE]):
             continue
         even = even_columns(points[::COARSE], COARSE * SPACE)
@@ -263,13 +317,14 @@ def write_roll(args, scroll: Scroll, heights, stored, seam: int, confirmed) -> l
         surface(even, f"turns/t{t:03d}", COARSE * SPACE, turn=t)
         if wide_enough(points[::OVERVIEW]):
             strip.append(even_columns(points[::OVERVIEW], OVERVIEW * SPACE, crop=False).astype(np.float32))
-        row = {"turn": t, "area_cm2": area, "covered": float(np.isfinite(near[1]).mean()), "radius_mm": float(np.nanmedian(near[1])) * UNIT / 1000}
-        rows.append(row | {"confirmed": None if np.isnan(confirmed[t]) else float(confirmed[t])})
+        kept = np.isfinite(near[1])
+        sure = np.average(shares[slab, t] >= CONFIRMED, weights=kept.sum(1))
+        row = {"turn": t, "area_cm2": area, "covered": float(kept.mean()), "radius_mm": float(np.nanmedian(near[1])) * UNIT / 1000}
+        rows.append(row | {"confirmed_cm2": float(sure * area) if asked else None})
     if not rows:
         raise ValueError(f"No turn holds {SMALL} square centimetres of sheet.")
     surface(np.concatenate(strip, 1), "strip", OVERVIEW * SPACE)
-    angle, few = np.arange(0, RAYS, EVERY) / RAYS * 2 * np.pi, as_radius(stored[:, ::EVERY, ::EVERY])
-    write_windings(os.path.join(args.out, "windings"), few, heights[::EVERY], scroll.axis.at(heights[::EVERY]), angle, scale=pace, every=(1, 1))
+    write_windings(os.path.join(args.out, "windings"), as_radius(stored[:, ::EVERY]), heights[::EVERY], rays, scale=pace, every=(1, EVERY))
     with open(os.path.join(args.out, "turns.csv"), "w", newline="") as f:
         table = csv.DictWriter(f, list(rows[0]))
         table.writeheader()
@@ -293,23 +348,23 @@ def run(args) -> dict:
     say(f"z {ends[0]:.0f} to {ends[1]:.0f}: {len(slabs)} slab{'s' * (len(slabs) > 1)} of up to 19 mm")
     say(f"the map is read at {scroll.map.size * UNIT:.1f} µm, the scan at {scroll.scan.size * UNIT:.1f} µm")
     inputs = {"map": args.map, "scan": args.scan, "axis": web_address(args.axis) or os.path.abspath(args.axis)}
-    inputs |= {"heights": ends, "voxel size": UNIT / pace, "judge": args.judge}
+    inputs |= {"heights": ends, "voxel size": UNIT / pace, "judge": args.judge, "straight rays": args.straight}
     work = Work(os.path.join(args.out, "work"), inputs)
-    count = Count(scroll, slabs, work, Judge(args.judge), args.workers, say)
+    count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
     if args.winds:
         count.seam = -1 if args.winds == "in" else 1
     else:
         count.find_winding()
     turns = count.together()
-    report, confirmed = count.report(turns)
+    report, shares = count.report(turns)
     stored = count.sheets(turns)
-    rows = write_roll(args, scroll, heights, stored, count.seam, confirmed)
+    rows = write_roll(args, scroll, count.rays, slabs, stored, count.seam, shares)
     say(f"{len(rows)} turns written")
     area = sum(r["area_cm2"] for r in rows)
     pieces = piece_shares((as_radius(stored[:, i]) for i in range(len(heights))), count.seam)
-    sure = [r["area_cm2"] for r in rows if (r["confirmed"] or 0) >= CONFIRMED]
     out = inputs | {"winds": "in" if count.seam < 0 else "out", "turns": len(rows), "area_cm2": area}
-    out |= {"area_cm2_on_confirmed_turns": sum(sure) if len(report) > 1 else None, "area_cm2_of_largest_piece": float(pieces[0] * area)}
+    sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
+    out |= {"area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
     out |= {"slabs": report}
     with open(os.path.join(args.out, "roll.json"), "w") as f:
         json.dump(out, f, indent=2)
@@ -326,6 +381,7 @@ def main(argv=None) -> int:
     p.add_argument("--z1", type=float, help="greatest height (default: where the axis ends)")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
     p.add_argument("--winds", choices=("in", "out"), help="which way the papyrus winds from the x axis to the y axis (default: found)")
+    p.add_argument("--straight", action="store_true", help="send straight rays out from the axis, as for a roll that was never crushed")
     p.add_argument("--judge", help="other weights for the judge than the ones that come with the package")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="threads (default: one for every processor)")
     args = p.parse_args(argv)
@@ -334,9 +390,9 @@ def main(argv=None) -> int:
     except (ValueError, OSError, KeyError, TypeError) as e:
         print(f"detour-roll: {e}", file=sys.stderr)
         return 1
-    sure = out["area_cm2_on_confirmed_turns"]
+    sure = out["area_cm2_confirmed"]
     print(f"{args.out}: {out['turns']} turns, {out['area_cm2']:.0f} cm2 of papyrus in one numbered strip", end="")
-    print("" if sure is None else f", {sure:.0f} cm2 of it on turns that the other heights confirm", end="")
+    print("" if sure is None else f", {sure:.0f} cm2 of it with a turn that other heights confirm", end="")
     print(f". Largest piece without a gap: {out['area_cm2_of_largest_piece']:.0f} cm2")
     return 0
 

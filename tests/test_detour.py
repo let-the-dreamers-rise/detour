@@ -1,8 +1,11 @@
 import http.client
 import json
 import os
+import time
+import types
 import urllib.error
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import numcodecs
 import numpy as np
@@ -141,6 +144,49 @@ def test_a_dropped_download_is_tried_again_and_a_missing_chunk_is_empty(zarr, mo
     box = ((0, 100), (0, 200), (0, 200))
     np.testing.assert_array_equal(Prediction("https://store").read(0, box), Prediction(zarr).read(0, box))
     assert max(calls.values()) == 2
+
+
+def test_threads_that_want_the_same_chunk_share_one_download(zarr, monkeypatch):
+    calls = []
+
+    def urlopen(url, timeout):
+        calls.append(url)
+        time.sleep(0.02)
+        file = url.replace("https://store", zarr)
+        if not os.path.exists(file):
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    far, box = Prediction("https://store"), ((0, 100), (0, 200), (0, 200))
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(lambda _: far.read(0, box), range(4)))
+    assert len(calls) == len(set(calls)) > 4
+    for volume in found:
+        np.testing.assert_array_equal(volume, Prediction(zarr).read(0, box))
+
+
+def test_a_download_that_fails_for_good_fails_for_all_who_wait_and_can_be_tried_again(zarr, monkeypatch):
+    down = [True]
+
+    def urlopen(url, timeout):
+        if down[0] and not url.endswith(".zarray"):
+            time.sleep(0.02)
+            raise OSError("no network")
+        file = url.replace("https://store", zarr)
+        if not os.path.exists(file):
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("detour.volume.time", types.SimpleNamespace(sleep=lambda s: None, monotonic=time.monotonic))
+    far, box = Prediction("https://store"), ((0, 60), (60, 120), (60, 120))
+    with ThreadPoolExecutor(4) as pool:
+        for one in [pool.submit(far.read, 0, box) for _ in range(4)]:
+            with pytest.raises(ConnectionError):
+                one.result(timeout=30)
+    down[0] = False
+    np.testing.assert_array_equal(far.read(0, box), Prediction(zarr).read(0, box))
 
 
 def test_an_axis_can_come_from_the_web(tmp_path, monkeypatch):

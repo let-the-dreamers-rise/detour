@@ -13,15 +13,16 @@ import numpy as np
 
 from .axis import Axis, load_axis
 from .barcode import HIGH, SURE, place, strip_codes
-from .between import Judge, Pairs, read_between
+from .between import BEYOND, Judge, Pairs, read_between
 from .lines import BLOCK, UNIT, Lines, Ring, find_lines
-from .turns import cost, number, number_in_parts
+from .rays import KNOT, Rays
+from .turns import cost, number_in_parts
 from .volume import Prediction, View
 
 SPACE = 8  # units between rows
 ROWS = 256  # rows of a slab
 PART = 128  # rows of the parts that are counted first; a rest at the top with fewer is added to the slab below
-FINE = 16  # radii are kept in steps of 1 / FINE of a unit
+FINE = 4  # radii are kept in two bytes, in steps of 1 / FINE of a unit, which is as fine as lines are found
 LINK = 62.5  # what it costs to part two patches by a turn, for every fully trusted link between them
 HINT = 0.15  # what it costs to be a turn off what the other slabs say, for every line of a patch
 SCALE = 4.0  # costs are rounded to 1 / SCALE
@@ -82,20 +83,15 @@ def slab_heights(scroll: Scroll, low: float | None = None, high: float | None = 
 
 def reach(scroll: Scroll, heights) -> float:
     """Distance from the axis within which nearly all of the map lies, seen on its coarsest level."""
-    volume, level = scroll.map.volume, scroll.map.level
-    try:
-        while True:
-            volume.meta(level + 1)
-            level += 1
-    except FileNotFoundError:
-        size = scroll.map.size * 2.0 ** (level - scroll.map.level)
-    shape, z = volume.meta(level)["shape"], np.asarray(heights)[::16]
-    plane, first = np.unique(np.clip(z / size, 0, shape[0] - 1).astype(int), return_index=True)
-    k, y, x = np.nonzero(volume.read(level, ((0, 0), (0, shape[1]), (0, shape[2])), planes=plane))
+    view, z = scroll.map, np.asarray(heights)[::16]
+    while coarser := view.coarser():
+        view = coarser
+    plane, first = np.unique(np.clip(z / view.size, 0, view.shape[0] - 1).astype(int), return_index=True)
+    k, y, x = np.nonzero(view.read(((0, 0), (0, view.shape[1]), (0, view.shape[2])), planes=plane))
     if not len(k):
         raise ValueError("The map is empty at these heights.")
     centre = scroll.axis.at(z[first])[k]
-    return float(np.percentile(np.hypot((x + 0.5) * size - centre[:, 0], (y + 0.5) * size - centre[:, 1]), 99.9)) + 2 * size
+    return float(np.percentile(np.hypot((x + 0.5) * view.size - centre[:, 0], (y + 0.5) * view.size - centre[:, 1]), 99.9)) + 2 * view.size
 
 
 @dataclass
@@ -108,17 +104,17 @@ class Slab:
     down: np.ndarray  # and when it lies less than that apart
 
     @classmethod
-    def read(cls, scroll: Scroll, heights, far: float, judge: Judge, names, light, workers: int) -> "Slab | None":
-        """Finds the lines up to `far` from the axis and reads what lies between them; None where no two lines follow each other.
+    def read(cls, scroll: Scroll, rays: Rays, heights, judge: Judge, names, light, workers: int) -> "Slab | None":
+        """Finds the lines on the rays and reads what lies between them; None where no two lines follow each other.
 
         `names` are the readings to keep, and `light` is called with the lines for the brightness of air and of papyrus.
         """
-        lines = find_lines(scroll.map, scroll.axis, heights, r1=far, workers=workers)
+        lines = find_lines(scroll.map, rays, heights, r1=rays.length - BEYOND - KNOT, workers=workers)
         lines.radius = (np.round(lines.radius * FINE) / FINE).astype(np.float32)
-        ring = Ring.of(lines) if len(lines.radius) else None
+        ring = Ring.of(lines, rays) if len(lines.radius) else None
         if ring is None or not len(ring.order()[0]):
             return None
-        pairs = read_between(ring, scroll.scan, scroll.axis, *light(lines), workers=workers)
+        pairs = read_between(ring, scroll.scan, rays, *light(lines), workers=workers)
         return cls(ring, pairs.only(names), *judge.costs(pairs, judge.odds(pairs, ring)))
 
     def arrays(self) -> dict:
@@ -149,15 +145,15 @@ class Slab:
             parts.append((p.inner[k], p.outer[k], np.full(len(k), turn), up[k] * p.rays[k], down[k] * p.rays[k], np.zeros(len(k), bool)))
         return [np.concatenate(v) for v in zip(*parts)]
 
-    def _count(self, wishes, workers: int) -> np.ndarray:
+    def _count(self, wishes, workers: int) -> tuple[np.ndarray, np.ndarray]:
         row, col = self.ring.row, self.ring.col
         parts = [row // PART * 8 + col // 180, col // 360]
         return number_in_parts(self.ring.patches, *wishes[:5], parts, wishes[5], threads=workers, scale=SCALE)
 
-    def count(self, seam: int, workers: int = 4) -> np.ndarray:
-        """The turn of every patch by the evidence of this slab alone; the innermost turn found is 0."""
-        turn = self._count(self.wishes(seam), workers)
-        return turn - turn[self.pairs.inner].min()
+    def count(self, seam: int, workers: int = 4) -> tuple[np.ndarray, np.ndarray]:
+        """The turn of every patch by the evidence of this slab alone, and what each of its `wishes` carries. The innermost turn found is 0."""
+        turn, flow = self._count(self.wishes(seam), workers)
+        return turn - turn[self.pairs.inner].min(), flow
 
     def winding(self, height: float = 0.5) -> np.ndarray:
         """What it costs to count some rows as if the papyrus wound inwards as the angle grows, and as if it wound outwards.
@@ -172,7 +168,7 @@ class Slab:
             wishes = self.wishes(seam)
             k = near[wishes[0]] & near[wishes[1]]
             wishes = [v[k] for v in wishes]
-            return cost(self._count(wishes, 1), *wishes[:5])
+            return cost(self._count(wishes, 1)[0], *wishes[:5])
 
         with ThreadPoolExecutor(3) as pool:
             inwards, outwards, free = pool.map(count, (-1, 1, None))
@@ -187,18 +183,17 @@ class Slab:
         step, rows = turn[p.outer] - turn[p.inner], len(r.lines.heights)
         return strip_codes(p.readings, p.rays, turn[p.inner], step, r.row[small], ray[small], wide[small], rows, seam)
 
+    def sizes(self) -> np.ndarray:
+        """How many lines each patch holds."""
+        return np.bincount(self.ring.patch[self.ring.patch >= 0], minlength=self.ring.patches)
+
     def corrected(self, turn: np.ndarray, short: np.ndarray, sure: np.ndarray, seam: int):
-        """The count put right by the turns it is `short` of at every place, and as hints for `count_again` where that is certain."""
-        lines = np.bincount(self.ring.patch[self.ring.patch >= 0], minlength=self.ring.patches)
+        """The count put right by the turns it is `short` of at every place, and as hints where that is certain.
+
+        A hint is a patch, its turn, and what it costs to be a turn off.
+        """
+        lines = self.sizes()
         at = np.clip(place(turn, self.ring.col, seam), 0, len(short) - 1)
         turn = turn + np.where(turn >= 0, short[at], short[0])
         k = np.flatnonzero((sure[at] >= SURE) & (lines > 0))
         return turn, (k, turn[k], HINT * lines[k])
-
-    def count_again(self, seam: int, start: np.ndarray, hints) -> np.ndarray:
-        """The turns by all evidence of the slab and by hints from outside: patches, their turns, and what it costs to be a turn off."""
-        n, (a, b, d, up, down, _) = self.ring.patches, self.wishes(seam)
-        patch, turn, weight = (np.concatenate(v) for v in zip(*hints))
-        ground = np.full(len(patch), n)
-        found = number(n + 1, np.r_[a, ground], np.r_[b, patch], np.r_[d, turn], np.r_[up, weight], np.r_[down, weight], np.r_[start, 0], SCALE)
-        return found[:n] - found[n]

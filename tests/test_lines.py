@@ -7,13 +7,15 @@ import pytest
 
 from detour import Prediction
 from detour.axis import Axis
-from detour.lines import RAYS, Lines, Ring, across_border, add_up, courses, find_lines
+from detour.lines import RAYS, Lines, Ring, _learn, across_border, add_up, find_lines
+from detour.rays import KNOT, UP, Rays, straight_rays
 from detour.turns import number
 from detour.volume import View
 
 SHAPE, CENTRE, TURNS, PITCH = (64, 384, 384), (190.0, 194.0), 8, 14.0
 AXIS = Axis([0.0], [CENTRE[0]], [CENTRE[1]], "test")
 HEIGHTS = np.arange(0, 64, 2)
+STRAIGHT = straight_rays(AXIS, 0, 64, 160)
 
 
 def turn_radius(t, angle, z=0.0):
@@ -49,7 +51,7 @@ def roll_map(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def lines(roll_map):
-    return find_lines(View(roll_map, 0), AXIS, HEIGHTS, r0=72, r1=160, workers=1)
+    return find_lines(View(roll_map, 0), STRAIGHT, HEIGHTS, r0=72, r1=160, workers=1)
 
 
 def test_planes_are_read_as_in_a_whole_box(roll_map):
@@ -87,19 +89,20 @@ def test_every_line_lies_in_the_middle_of_a_predicted_sheet(lines):
     assert (extra[near(4.0, 36, 0.28, 12) & clear] == 1).all()  # the second skin beside turn 5
 
 
-def test_a_map_of_another_scan_is_read_through_its_transform(roll_map, lines):
-    moved = Axis([0.0], [CENTRE[0] * 2 + 7], [CENTRE[1] * 2], "test")
-    half = find_lines(View(roll_map, 0), moved, HEIGHTS * 2, r0=144, r1=320, step=1.0, workers=1, warp=lambda p: (p - [0, 0, 7]) / 2)
-    assert np.array_equal(half.count, lines.count)
-    assert np.abs(half.radius / 2 - lines.radius).max() < 1e-3
+def alike(far, lines, size):
+    """Whether two readings of the map give the same lines, but for one step on the few rays with points just between two voxels."""
+    same = far.count == lines.count
+    a, b = (v.radius[np.repeat(same.ravel(), v.count.ravel())] for v in (far, lines))
+    off = np.abs(a / size - b)
+    return same.mean() > 0.999 and np.mean(off > 1e-3) < 0.005 and off.max() <= 0.5 + 1e-3
 
 
 def test_a_map_with_voxels_of_another_size_gives_the_same_lines(roll_map, lines):
     size = 2.5
     axis = Axis([0.0], [CENTRE[0] * size], [CENTRE[1] * size], "test")
-    big = find_lines(View(roll_map, 0, size), axis, HEIGHTS * size, r0=72 * size, r1=160 * size, step=0.5 * size, workers=1)
-    assert np.array_equal(big.count, lines.count)
-    assert np.abs(big.radius / size - lines.radius).max() < 1e-3
+    rays = straight_rays(axis, 0, 64 * size, 160 * size)
+    big = find_lines(View(roll_map, 0, size), rays, HEIGHTS * size, r0=72 * size, r1=160 * size, step=0.5 * size, workers=1)
+    assert alike(big, lines, size)
 
 
 def test_a_coarse_level_is_read_where_it_lies(roll_map, lines):
@@ -116,22 +119,21 @@ def test_a_coarse_level_is_read_where_it_lies(roll_map, lines):
         return 4 * np.asarray(v, float) + 1.5
 
     axis = Axis([0.0], [fine(CENTRE[0])], [fine(CENTRE[1])], "test")
-    far = find_lines(View.of(Finer(), 2, 2, 1.0), axis, fine(HEIGHTS), r0=288, r1=640, step=2.0, workers=1)
-    assert np.array_equal(far.count, lines.count)
-    assert np.abs(far.radius / 4 - lines.radius).max() < 1e-3
+    far = find_lines(View.of(Finer(), 2, 2, 1.0), straight_rays(axis, 0, 256, 640), fine(HEIGHTS), r0=288, r1=640, step=2.0, workers=1)
+    assert alike(far, lines, 4)
+
+
+def test_a_sheet_that_a_ray_begins_in_is_left_out(roll_map, lines):
+    """Only a part of it is seen, so its middle would be wrong."""
+    start = np.float64(lines.radius[lines.start[RAYS // 8] + 2])  # the middle of a sheet on this ray
+    later = find_lines(View(roll_map, 0), STRAIGHT, HEIGHTS[:1], r0=start, r1=160, workers=1)
+    a, b = later.start[RAYS // 8 : RAYS // 8 + 2]
+    assert np.allclose(later.radius[a:b], lines.radius[lines.start[RAYS // 8] + 3 : lines.start[RAYS // 8 + 1]], atol=0.5)
 
 
 def test_workers_do_not_change_the_lines(roll_map, lines):
-    again = find_lines(View(roll_map, 0), AXIS, HEIGHTS, r0=72, r1=160, workers=2)
+    again = find_lines(View(roll_map, 0), STRAIGHT, HEIGHTS, r0=72, r1=160, workers=2)
     assert np.array_equal(again.count, lines.count) and np.array_equal(again.radius, lines.radius)
-
-
-def test_courses_follow_a_bent_warp():
-    warp = lambda p: p + np.c_[p[:, 1] * 0.01, 1e-5 * p[:, 2] ** 2, 0 * p[:, 0]]
-    c = courses(AXIS, [10.0, 50.0], np.arange(0, RAYS, 100), 4.0, warp=warp)
-    r, a = 777.0, np.arange(0, RAYS, 100) * 2 * np.pi / RAYS
-    p = np.c_[np.full(len(a), 50.0), CENTRE[1] + r * np.sin(a), CENTRE[0] + r * np.cos(a)]
-    assert np.abs(c[1] @ [1, r, r * r] - warp(p) / 4).max() < 1e-6
 
 
 def solve(ring, seam=-1):
@@ -146,7 +148,7 @@ def solve(ring, seam=-1):
 
 
 def test_a_hole_and_a_second_skin_do_not_shift_the_turns(lines):
-    ring = Ring.of(lines)
+    ring = Ring.of(lines, STRAIGHT)
     turn, off = true_turn(lines)
     k = (ring.patch >= 0) & (off < 1.5)
     assert k.mean() > 0.94
@@ -155,7 +157,7 @@ def test_a_hole_and_a_second_skin_do_not_shift_the_turns(lines):
 
 
 def test_patches_hold_one_line_of_a_ray_and_one_turn(lines):
-    ring = Ring.of(lines)
+    ring = Ring.of(lines, STRAIGHT)
     turn, off = true_turn(lines)
     cell = np.repeat(np.arange(lines.count.size), lines.count.ravel())
     k = ring.patch >= 0
@@ -173,10 +175,10 @@ def test_patches_hold_one_line_of_a_ray_and_one_turn(lines):
 def test_two_rings_go_on_as_each_other_over_their_border(lines):
     start, half = lines.start, 16
     cut = start[half * RAYS]
-    low = Ring.of(Lines(lines.count[:half], lines.radius[:cut], lines.heights[:half]))
-    high = Ring.of(Lines(lines.count[half:], lines.radius[cut:], lines.heights[half:]))
+    low = Ring.of(Lines(lines.count[:half], lines.radius[:cut], lines.heights[:half]), STRAIGHT)
+    high = Ring.of(Lines(lines.count[half:], lines.radius[cut:], lines.heights[half:]), STRAIGHT)
     turn, off = true_turn(lines)
-    a, b, w = across_border(low, high)
+    a, b, w = across_border(low, high, STRAIGHT)
 
     def of(ring, turn, off):
         t = np.full(ring.patches, -99)
@@ -188,3 +190,74 @@ def test_two_rings_go_on_as_each_other_over_their_border(lines):
     k = (ta > -99) & (tb > -99)
     assert w.sum() > 0.9 * lines.count[half].sum()
     assert np.sum(w[k] * (ta[k] == tb[k])) > 0.999 * np.sum(w[k])
+
+
+def uneven_rays():
+    """Rays straight out from the axis, each of which begins at another place: the same sheet lies up to 12 units further along the next ray, and
+    up to 9 further on the next row. Real rays do this where they run round a fold side by side."""
+    angle = np.arange(RAYS) * 2 * np.pi / RAYS
+    begin = np.array([600 + 350 * np.sin(8 * angle), 600 + 350 * np.sin(8 * angle) + 150 * np.cos(5 * angle)])
+    out = np.arange(0, 1600, KNOT) - begin[..., None]
+    way = np.stack([CENTRE[1] + out * np.sin(angle)[:, None], CENTRE[0] + out * np.cos(angle)[:, None]], -1)
+    return Rays(np.array([0.0, UP]), way.astype(np.float32)), begin
+
+
+def uneven_lines(z):
+    """What these rays meet of the roll at some heights, and the turn of every line."""
+    _, begin = uneven_rays()
+    turns = np.arange(TURNS + 1)
+    r = turn_radius(turns, np.arange(RAYS)[:, None] * 2 * np.pi / RAYS, z[:, None, None])
+    r = r + (begin[0] + (begin[1] - begin[0]) * z[:, None] / UP)[..., None]
+    return Lines(np.full((len(z), RAYS), len(turns), np.uint8), r.ravel().astype(np.float32), z), np.tile(turns, len(z) * RAYS)
+
+
+def mixed(ring, turn):
+    """Share of the lines whose patch holds mostly lines of another turn."""
+    a, _, n = add_up(ring.patch, turn, np.ones(len(turn)))
+    return 1 - np.maximum.reduceat(n, np.flatnonzero(np.r_[True, a[1:] != a[:-1]])).sum() / n.sum()
+
+
+def test_a_sheet_is_followed_to_rays_on_which_it_lies_further_out():
+    """More than half of what lies between two sheets further out, so that the nearest line on the next ray is one of the next sheet."""
+    lines, turn = uneven_lines(np.arange(0, 128.0, 8))
+    ring = Ring.of(lines, uneven_rays()[0])
+    assert mixed(ring, turn) == 0
+    of = np.zeros(ring.patches, int)
+    of[ring.patch] = turn
+    for (a, b, w), further in ((ring.links, 0), (ring.seam, -1)):
+        assert w[of[b] - of[a] == further].sum() > 0.9999 * w.sum() > 100
+    assert ring.patches < 2 * len(turn) / 16**2  # most patches could be joined
+    blind = Ring.of(lines, straight_rays(AXIS, 0, 128, 1600))  # as if every sheet lay as far along the next ray
+    assert mixed(blind, turn) > 0.1
+
+
+def test_a_border_is_crossed_where_the_sheets_lie_further_out():
+    lines, turn = uneven_lines(np.arange(0, 128.0, 8))
+    rays, cut, half = uneven_rays()[0], lines.start[8 * RAYS], 8
+    parts = (Lines(lines.count[:half], lines.radius[:cut], lines.heights[:half]), Lines(lines.count[half:], lines.radius[cut:], lines.heights[half:]))
+    rings = [Ring.of(v, rays) for v in parts]
+    of = [np.zeros(r.patches, int) for r in rings]
+    of[0][rings[0].patch], of[1][rings[1].patch] = turn[:cut], turn[cut:]
+    a, b, w = across_border(*rings, rays)
+    assert w[of[0][a] == of[1][b]].sum() > 0.9999 * w.sum() > 0.95 * lines.count[half].sum()
+
+
+def test_links_show_where_sheets_that_run_aslant_to_the_rays_go_on():
+    """The rays let expect every sheet as far out on the next ray, but there it lies up to 5 units further."""
+    angle, z, turns = np.arange(RAYS) * 2 * np.pi / RAYS, np.arange(0, 256.0, 8), np.arange(40)
+    apart = np.cumsum(np.random.default_rng(3).uniform(9, 19, len(turns)))
+    r = (600 + 382 * np.sin(3 * angle)[None, :, None] + 0.4 * z[:, None, None] + apart).astype(np.float32)
+    start = np.arange(len(z) * RAYS + 1) * len(turns)
+    beside, above = np.array([r.ravel()] * 2)
+    _learn(r.ravel(), beside, above, start, len(z), RAYS)
+    off = beside.reshape(r.shape)[:, :-1] - r[:, 1:]
+    assert np.abs(r[:, :-1] - r[:, 1:]).max() > 4.9 and np.percentile(np.abs(off), 99) < 0.5
+    assert np.percentile(np.abs(above.reshape(r.shape)[:-1] - r[1:]), 99) < 0.5  # 3.2 units on every row
+
+
+def test_no_lines_are_followed_to_nothing():
+    count = np.zeros((4, RAYS), np.uint8)
+    count[1, 5] = 1
+    ring = Ring.of(Lines(count, np.array([100.0], np.float32), np.arange(4) * 8.0), STRAIGHT)
+    assert len(ring.links[0]) == len(ring.seam[0]) == 0 and (ring.patch == -1).all()
+    assert len(across_border(ring, ring, STRAIGHT)[0]) == 0

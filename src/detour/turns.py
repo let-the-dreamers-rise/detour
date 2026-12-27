@@ -125,19 +125,96 @@ def _carry(n, a, b, off, flow, up, down, head, arc, pull, height, queue, waiting
 
 
 @numba.njit(cache=True, nogil=True)
-def _settle(n, a, b, d, up, down, x):
-    """Move x to the cheapest whole numbers. Wishes have ends a and b, both costs whole and not below 0."""
+def _move(group, inside, a, b, off, head, arc, x):
+    """Moves a group that cannot pass on its pull inwards, just until the next wish between it and the others is met."""
+    step = FAR
+    for k in group:
+        for q in range(head[k], head[k + 1]):
+            i = arc[q]
+            e = i >> 1
+            if not inside[a[e] if i & 1 else b[e]]:
+                away = off[e] if i & 1 else -off[e]
+                if away > 0:
+                    step = min(step, away)
+    for k in group:
+        x[k] -= step
+        for q in range(head[k], head[k + 1]):
+            i = arc[q]
+            e = i >> 1
+            if not inside[a[e] if i & 1 else b[e]]:
+                off[e] += -step if i & 1 else step
+
+
+@numba.njit(cache=True, nogil=True)
+def _serve(n, a, b, off, flow, up, down, head, arc, pull, x, inside, came, queue):
+    """Serve the pieces with pull left one by one, as long as each needs to look at few others only.
+
+    Pull goes the shortest way to a piece that takes it. Where there is none within reach, all within reach move as one group.
+    """
+    work = 0
+    for most in (30, 300, 3000, 30000):
+        left = 0
+        for s in range(n):
+            while pull[s] > 0:
+                if work > len(arc):
+                    return
+                queue[0], inside[s], found = s, True, -1
+                first, last = 0, 1
+                while first < last <= most and found < 0:
+                    k = queue[first]
+                    first += 1
+                    work += head[k + 1] - head[k]
+                    for q in range(head[k], head[k + 1]):
+                        i = arc[q]
+                        if off[i >> 1] == 0:
+                            o, room = _out(i, a, b, flow, up, down)
+                            if room > 0 and not inside[o]:
+                                inside[o], came[o], queue[last] = True, i, o
+                                last += 1
+                                if pull[o] < 0:
+                                    found = o
+                                    break
+                if found >= 0:
+                    g, o = min(pull[s], -pull[found]), found
+                    while o != s:
+                        g = min(g, _out(came[o], a, b, flow, up, down)[1])
+                        o = _out(came[o] ^ 1, a, b, flow, up, down)[0]
+                    pull[s] -= g
+                    pull[found] += g
+                    o = found
+                    while o != s:
+                        flow[came[o] >> 1] += -g if came[o] & 1 else g
+                        o = _out(came[o] ^ 1, a, b, flow, up, down)[0]
+                elif first == last:
+                    _move(queue[:last], inside, a, b, off, head, arc, x)
+                inside[queue[:last]] = False
+                if found < 0 and first < last:
+                    left += 1
+                    break
+        if left == 0:
+            return
+
+
+@numba.njit(cache=True, nogil=True)
+def _settle(n, a, b, d, up, down, x, flow):
+    """Move x to the cheapest whole numbers. Wishes have ends a and b, both costs whole and not below 0.
+
+    `flow` is the pull that every wish carries. The one of an earlier answer to nearly the same question saves most of the work.
+    """
     head, arc = _arcs(n, a, b)
     m = len(a)
-    off, flow, pull = np.empty(m, np.int32), np.empty(m, np.int64), np.zeros(n, np.int64)
+    off, pull = np.empty(m, np.int32), np.zeros(n, np.int64)
     for e in range(m):
         off[e] = x[b[e]] - x[a[e]] - d[e]
-        flow[e] = up[e] if off[e] > 0 else -down[e] if off[e] < 0 else 0
+        flow[e] = up[e] if off[e] > 0 else -down[e] if off[e] < 0 else min(max(flow[e], -down[e]), up[e])
         pull[b[e]] += flow[e]
         pull[a[e]] -= flow[e]
     height, queue, waiting = np.empty(n, np.int32), np.empty(n, np.int32), np.empty(n, np.int32)
     inside, at, stuck = np.zeros(n, np.bool_), np.empty(n, np.int64), np.zeros(n, np.bool_)
     while True:
+        _serve(n, a, b, off, flow, up, down, head, arc, pull, x, inside, waiting, queue)
+        if pull.max() <= 0:
+            return
         _carry(n, a, b, off, flow, up, down, head, arc, pull, height, queue, waiting, inside, at)
         # what is stuck, and all that it still reaches, moves inwards as one group
         last = 0
@@ -159,24 +236,7 @@ def _settle(n, a, b, d, up, down, x):
                         stuck[o] = True
                         queue[last] = o
                         last += 1
-        step = FAR
-        for q in range(last):
-            k = queue[q]
-            for p in range(head[k], head[k + 1]):
-                i = arc[p]
-                e = i >> 1
-                if not stuck[a[e] if i & 1 else b[e]]:
-                    away = off[e] if i & 1 else -off[e]
-                    if away > 0:
-                        step = min(step, away)
-        for q in range(last):
-            k = queue[q]
-            x[k] -= step
-            for p in range(head[k], head[k + 1]):
-                i = arc[p]
-                e = i >> 1
-                if not stuck[a[e] if i & 1 else b[e]]:
-                    off[e] += -step if i & 1 else step
+        _move(queue[:last], stuck, a, b, off, head, arc, x)
 
 
 def cost(x, a, b, d, up, down) -> float:
@@ -197,11 +257,14 @@ def _whole(n, a, b, d, up, down, scale):
     return a[on].astype("i4"), b[on].astype("i4"), d[on].astype("i4"), u[on], v[on], on
 
 
-def number(n, a, b, d, up, down, start=None, scale=20.0):
-    """The cheapest whole number for each of n pieces. Costs are rounded to 1 / `scale`; a good `start` only saves time."""
-    a, b, d, u, v, _ = _whole(n, a, b, d, up, down, scale)
+def number(n, a, b, d, up, down, start=None, flow=None, scale=20.0):
+    """The cheapest whole number for each of n pieces. Costs are rounded to 1 / `scale`.
+
+    A good `start` only saves time, and so does `flow`: what each wish carried in the answer to a similar question, see `number_in_parts`.
+    """
+    a, b, d, u, v, on = _whole(n, a, b, d, up, down, scale)
     x = np.zeros(n, "i8") if start is None else np.array(start, "i8")
-    _settle(n, a, b, d, u, v, x)
+    _settle(n, a, b, d, u, v, x, np.zeros(len(a), "i8") if flow is None else np.asarray(flow)[on].astype("i8"))
     return x
 
 
@@ -236,11 +299,12 @@ def number_in_parts(n, a, b, d, up, down, parts, link, threads=4, scale=20.0, sa
     """The same answer as `number`, much sooner for millions of pieces: parts are settled first, then ever larger ones.
 
     `parts` holds the part of every piece, one array for each level, smallest parts first; the last level, all pieces
-    together, is added. `link` marks the wishes to go by when finished parts are lined up with each other.
+    together, is added. `link` marks the wishes to go by when finished parts are lined up with each other. What each wish
+    carries in the end is returned as well, in steps of 1 / `scale`.
     """
     a, b, d, u, v, on = _whole(n, a, b, d, up, down, scale)
     link = np.asarray(link)[on]
-    x, before = np.zeros(n, "i8"), None
+    x, flow, before = np.zeros(n, "i8"), np.zeros(len(a), "i8"), None
     for level, part in enumerate([np.asarray(p, "i8") for p in parts] + [np.zeros(n, "i8")]):
         if before is not None:
             q = np.flatnonzero(link & (before[a] != before[b]) & (part[a] == part[b]))
@@ -260,13 +324,15 @@ def number_in_parts(n, a, b, d, up, down, parts, link, threads=4, scale=20.0, sa
 
         def settle(job, x=x, place=place):
             own, e = job
-            y = x[own]
-            _settle(len(own), place[a[e]], place[b[e]], d[e], u[e], v[e], y)
-            x[own] = y
+            y, carried = x[own], flow[e]
+            _settle(len(own), place[a[e]], place[b[e]], d[e], u[e], v[e], y, carried)
+            x[own], flow[e] = y, carried
 
         with ThreadPoolExecutor(threads) as pool:
             list(pool.map(settle, jobs))
         before = part
         if say:
             say(f"level {level}: {count} parts")
-    return x
+    everywhere = np.zeros(len(on), "i4")
+    everywhere[on] = flow
+    return x, everywhere

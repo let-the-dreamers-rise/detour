@@ -9,7 +9,13 @@ import numba
 import numpy as np
 import scipy.sparse as sp
 from scipy.interpolate import LinearNDInterpolator
-from scipy.ndimage import distance_transform_cdt, distance_transform_edt, generate_binary_structure, grey_dilation, label
+from scipy.ndimage import (
+    distance_transform_cdt,
+    distance_transform_edt,
+    generate_binary_structure,
+    grey_dilation,
+    label,
+)
 
 from .axis import Axis, fit_axis
 from .links import build_links, link_risk

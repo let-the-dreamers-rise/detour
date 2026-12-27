@@ -123,3 +123,8 @@ def test_clear_messages_for_wrong_input(scan, tmp_path, capsys):
     assert main([folder, "--scan", str(unnamed), "-o", str(tmp_path / "out")]) == 1
     assert "--voxel-um" in capsys.readouterr().err
     assert main([folder, "--scan", str(unnamed), "--voxel-um", "4.8", "-o", str(tmp_path / "out"), "--um", "4.8", "--layers", "3"]) == 0
+    for level in "01":  # the same scan, said to hold 16 bits
+        array = tmp_path / os.path.basename(scan) / level / ".zarray"
+        array.write_text(array.read_text().replace("|u1", "<u2"))
+    assert main([folder, "--scan", scan, "-o", str(tmp_path / "again")]) == 1
+    assert "8 bits" in capsys.readouterr().err

@@ -11,8 +11,10 @@ from detour.barcode import (
     changes,
     common_strip,
     compare,
+    confirmed,
     evened,
     place,
+    renumbered,
     strip_codes,
 )
 from detour.lines import RAYS
@@ -65,6 +67,46 @@ def test_nothing_is_sure_between_strips_that_have_nothing_in_common():
     a, b = ([evened(v) for v in seen(strip(seed), seed + 1)] for seed in (3, 5))
     _, sure = compare(a, b, JUDGE)
     assert (sure >= SURE).mean() < 0.02
+
+
+def test_a_height_that_counts_wrong_is_not_confirmed_and_takes_nothing_from_the_others():
+    truth = strip(9)
+    heights = [[evened(v) for v in seen(truth, 40 + k, [7 * PLACES] if k == 3 else [])] for k in range(4)]
+    known = confirmed(heights, heights, JUDGE)
+    for v in known[:3]:
+        assert v[REACH:-REACH].mean() > 0.97
+    assert known[3][REACH : 6 * PLACES].mean() > 0.97
+    assert not known[3][8 * PLACES :].any()
+
+
+@pytest.mark.parametrize("lost, found", [([5 * PLACES], []), ([], [5 * PLACES])])
+def test_a_step_that_all_heights_have_wrong_together_is_not_confirmed(lost, found):
+    """Counted together, all heights have lost a turn that each finds alone, or the other way round. What lies away from it is confirmed."""
+    truth = strip(9)
+    own = [[evened(v) for v in renumbered(seen(truth, 50 + k, found), by)] for k, by in enumerate((0, 2, -1))]
+    together = [[evened(v) for v in seen(truth, 50 + k, lost)] for k in range(3)]
+    for v in confirmed(together, own, JUDGE):
+        x = np.arange(len(v))
+        mistake = np.abs(x - 5 * PLACES) < PLACES // 2 if lost else (x > 4.5 * PLACES) & (x < 6.5 * PLACES)
+        assert not v[mistake].any()
+        assert v[(x > PLACES + REACH) & (x < 3.5 * PLACES)].mean() > 0.97
+        assert v[(x > 7 * PLACES) & (x < len(v) - REACH)].mean() > 0.97
+
+
+def test_a_height_that_has_lost_a_turn_does_not_speak_against_those_that_show_it():
+    truth = strip(9)
+    right = [[evened(v) for v in seen(truth, 60 + k)] for k in range(4)]
+    own = [[evened(v) for v in seen(truth, 60 + k, [6 * PLACES] if k else [])] for k in range(4)]  # only the first shows it alone
+    known = confirmed(right, own, JUDGE)
+    for v in known[1:]:
+        assert v[REACH:-REACH].mean() > 0.97
+    assert not known[0][int(5.6 * PLACES) : int(6.4 * PLACES)].any()  # nobody else has seen it
+
+
+def test_two_heights_that_differ_confirm_nothing():
+    truth = strip(9)
+    a, b = ([evened(v) for v in renumbered(seen(truth, 70 + k), k)] for k in range(2))
+    assert not any(v.any() for v in confirmed([a, b], [a, b], JUDGE))
 
 
 def test_the_first_and_last_turns_of_the_strip_are_recognised_too():

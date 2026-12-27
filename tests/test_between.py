@@ -2,11 +2,12 @@
 
 import numpy as np
 import pytest
-from small_roll import CORE, PITCH, TURNS, write_scroll
+from small_roll import APART, CORE, PITCH, TURNS, write_scroll
 
 from detour.barcode import Likeness
-from detour.between import NAMES, Judge, Pairs, brightness
-from detour.lines import RAYS, Ring, across_border
+from detour.between import BEYOND, NAMES, Judge, Pairs, brightness
+from detour.lines import RAYS, Lines, Ring, across_border
+from detour.rays import KNOT, straight_rays
 from detour.slabs import Slab, open_scroll, slab_heights
 
 MISSING, TWICE = (6, 0.30, 0.33), (3, 0.60, 0.63)
@@ -14,18 +15,18 @@ MISSING, TWICE = (6, 0.30, 0.33), (3, 0.60, 0.63)
 
 @pytest.fixture(scope="module")
 def slabs(tmp_path_factory):
-    """Two slabs, one on top of the other."""
+    """Two slabs, one on top of the other, the brightness found in them, and the rays."""
     names = write_scroll(str(tmp_path_factory.mktemp("scroll")), "in", MISSING, TWICE)
     scroll = open_scroll(names[0], names[2], names[4])
     heights = slab_heights(scroll, 100, 612)[0]
-    light = []
+    rays, light = straight_rays(scroll.axis, heights[0], heights[-1], 400.0 + BEYOND + KNOT), []
 
     def read(z):
         return Slab.read(
-            scroll, z, 400.0, Judge(), Likeness.load().names, lambda lines: light.append(brightness(scroll.scan, scroll.axis, lines)) or light[-1], 2
+            scroll, rays, z, Judge(), Likeness.load().names, lambda lines: light.append(brightness(scroll.scan, rays, lines)) or light[-1], 2
         )
 
-    return read(heights[:32]), read(heights[32:]), light
+    return read(heights[:32]), read(heights[32:]), light, rays
 
 
 def true_turns(slab):
@@ -44,14 +45,14 @@ def test_the_brightness_of_air_and_papyrus_is_found(slabs):
 
 
 def test_the_readings_show_missed_and_doubled_sheets(slabs):
-    slab, _, _ = slabs
+    slab = slabs[0]
     pairs, ring = slab.pairs, slab.ring
     _, turn, _ = true_turns(slab)
     first = np.full(ring.patches, -1)
     first[ring.patch[::-1]] = np.arange(len(ring.patch))[::-1]  # a line of every patch
     inner, outer = first[pairs.inner], first[pairs.outer]
     use, step = (inner >= 0) & (outer >= 0) & (pairs.rays > 16), turn[outer] - turn[inner]
-    for wanted, gap, sheets, least in ((0, 8, 1, 700), (1, PITCH, 2, 100_000), (2, 2 * PITCH, 3, 700)):
+    for wanted, gap, sheets, least in ((0, APART, 1, 700), (1, PITCH, 2, 100_000), (2, 2 * PITCH, 3, 700)):
         k = use & (step == wanted)
         assert pairs.rays[k].sum() > least
         assert np.median(pairs.get("gap")[k]) == pytest.approx(gap, abs=0.5)
@@ -63,27 +64,36 @@ def test_the_readings_show_missed_and_doubled_sheets(slabs):
 
 
 def test_the_count_is_right_where_the_map_is_not(slabs):
-    slab, _, _ = slabs
+    slab = slabs[0]
     _, turn, _ = true_turns(slab)
-    found = slab.count(-1, 2)[slab.ring.patch]
+    found = slab.count(-1, 2)[0][slab.ring.patch]
     inside = (turn >= 0) & (turn < TURNS) & (slab.ring.patch >= 0)
     assert inside.mean() > 0.99
     assert len(np.unique((found - turn)[inside])) == 1
 
 
 def test_a_slab_comes_back_from_its_arrays(slabs, tmp_path):
-    slab, _, _ = slabs
+    slab = slabs[0]
     np.savez(tmp_path / "s.npz", **slab.arrays())
     with np.load(tmp_path / "s.npz") as f:
         again = Slab.of(dict(f))
     assert np.array_equal(again.ring.lines.radius, slab.ring.lines.radius)
-    assert np.array_equal(again.count(-1, 2), slab.count(-1, 2))
-    assert np.allclose(again.codes(again.count(-1, 2), -1), slab.codes(slab.count(-1, 2), -1), atol=2e-2, equal_nan=True)
+    turn, flow = slab.count(-1, 2)
+    assert all(np.array_equal(a, b) for a, b in zip(again.count(-1, 2), (turn, flow)))
+    assert np.allclose(again.codes(turn, -1), slab.codes(turn, -1), atol=2e-2, equal_nan=True)
+
+
+def test_lines_far_from_the_core_keep_their_place(slabs):
+    """A slab is kept with two bytes for every distance: that once put all papyrus beyond 38 mm at a wrong place."""
+    slab = slabs[0]
+    lines = slab.ring.lines
+    far = Slab(Ring(Lines(lines.count, lines.radius + 16_000, lines.heights), *list(vars(slab.ring).values())[1:]), slab.pairs, slab.up, slab.down)
+    assert np.array_equal(Slab.of({k: np.asarray(v) for k, v in far.arrays().items()}).ring.lines.radius, lines.radius + 16_000)
 
 
 def test_the_border_between_two_slabs_links_the_same_turns(slabs):
-    low, high, _ = slabs
-    a, b, weight = across_border(low.ring, high.ring)
+    low, high, _, rays = slabs
+    a, b, weight = across_border(low.ring, high.ring, rays)
     t = [np.zeros(s.ring.patches, int) for s in (low, high)]
     for s, v in zip((low, high), t):
         v[s.ring.patch] = true_turns(s)[1]
@@ -92,7 +102,7 @@ def test_the_border_between_two_slabs_links_the_same_turns(slabs):
 
 def test_the_judge_sees_two_turns_in_a_wide_and_heavy_gap(slabs):
     """One pair of an even piece of the roll is given the readings of two sheets."""
-    slab, _, _ = slabs
+    slab = slabs[0]
     turns, cells = 12, 16
     patch = np.arange(turns * cells * cells).reshape(turns, cells, cells)
     readings = np.zeros((patch[1:].size, len(NAMES)))
@@ -111,8 +121,9 @@ def test_the_judge_sees_two_turns_in_a_wide_and_heavy_gap(slabs):
     odds = judge.odds(pairs, ring)
     assert odds[here].argmax() == 2
     up, down = judge.costs(pairs, odds)
-    price = [up[:n, here].sum() + down[n + 1 :, here].sum() for n in range(3)]
-    assert np.allclose(np.exp(-np.array(price)) / np.exp(-np.array(price)).sum(), np.maximum(odds[here], 0.002), atol=0.02)
+    wish = np.arange(len(up))
+    price = np.array([up[:, here] @ np.maximum(n - wish, 0) + down[:, here] @ np.maximum(wish - n, 0) for n in range(3)])
+    assert np.allclose(np.exp(-price) / np.exp(-price).sum(), np.maximum(odds[here], 0.002), atol=0.003)
 
 
 def test_a_judge_of_other_readings_is_refused(tmp_path):

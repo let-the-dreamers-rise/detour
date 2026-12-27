@@ -1,8 +1,9 @@
-"""Lines: where the rays from the scroll's axis meet the surface map, how they go on from ray to ray, and the pieces they form.
+"""Lines: where the rays from the core of the scroll meet the surface map, how they go on from ray to ray, and the pieces they form.
 
-A line is one crossing of one ray with one predicted surface. Rays stand at 1,440 angles per turn, one row every few voxels
-of height. Lines that go on as each other form patches of up to 8 by 8 rays, and patches whose common borders are sound are
-joined up to 32 by 32. `turns.py` then gives every patch the turn of the roll it belongs to.
+A line is one crossing of one ray with one predicted surface. There are 1,440 rays per turn, and one row of them every few
+voxels of height. From the shape of the rays follows where a sheet should cross the next one. There its line is looked for, and
+once more where the links around it show it. Lines that go on as each other form patches of up to 8 by 8 rays, and patches whose
+common borders are sound are joined up to 32 by 32. `turns.py` then gives every patch the turn of the roll it belongs to.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -10,16 +11,20 @@ from dataclasses import dataclass
 
 import numba
 import numpy as np
+import scipy.ndimage as ndi
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
-from .axis import Axis
+from .rays import KNOT, RAYS, START, Rays
 
 UNIT = 9.362  # micrometres; the length in which lines, gaps and heights are measured, whatever the voxels of the scan are
-RAYS = 1440  # rays per turn
-MOST = 256  # lines kept on one ray
+MOST = 255  # lines kept on one ray, as many as a byte counts
 SKIP = 5.0  # cost of a line that finds no partner on the next ray
-STEP = 16.0  # largest change of radius from one ray to the next
+STEP = 16.0  # largest distance of a line from where its sheet should cross the next ray
+ROUNDS = 2  # how many times the links correct where lines are looked for
+AROUND = (16, 8, 64.0)  # rows, rays and units of the parts of the roll whose links are averaged for that
+ENOUGH = (20, 200)  # links of a part that are needed for that, and links from which on it counts in full
+STEPS = 4  # the average is found in steps of 1 / STEPS of a unit
 BLOCK = 8  # rows and rays of the smallest patches
 LEAST_LINES = 4  # patches with fewer lines are left out
 LEVELS = 2  # how many times four full patches side by side may become one
@@ -30,7 +35,7 @@ ORDER = np.array([101, 95, 75, 45, 10])  # links are used in this order of trust
 
 @dataclass
 class Lines:
-    """Radius of every line, row by row, ray by ray and from the axis outwards."""
+    """Radius of every line, its distance along its ray, row by row, ray by ray and from the core outwards."""
 
     count: np.ndarray  # rows x rays, how many lines each ray has
     radius: np.ndarray
@@ -43,27 +48,32 @@ class Lines:
 
 
 @numba.njit(cache=True, nogil=True)
-def _runs(volume, corner, course, first, steps, step, least):
-    """Middles of the stretches of every ray that lie inside the predicted surface; course: z, y and x by powers of the radius."""
-    rows, rays = course.shape[:2]
+def _runs(volume, layer, corner, way, first, steps, step, least):
+    """Middles of the stretches of every ray that lie inside the predicted surface, but for one that the ray begins in.
+
+    `way` holds the points (y, x) of every ray in voxels, `KNOT` units apart.
+    """
+    rows, rays = way.shape[:2]
     count = np.zeros((rows, rays), np.int32)
     middle = np.zeros((rows, rays, MOST), np.float32)
     d, h, w = volume.shape
     for i in range(rows):
+        inside = 0 <= layer[i] < d
         for j in range(rays):
-            p, run, c = course[i, j], 0, 0
+            p, run, c = way[i, j], 0, 0
             for k in range(steps + 1):
                 hit = False
-                if k < steps:
-                    r = first + k * step
-                    z = int(np.floor(p[0, 0] + r * (p[0, 1] + r * p[0, 2]) + 0.5)) - corner[0]
-                    y = int(np.floor(p[1, 0] + r * (p[1, 1] + r * p[1, 2]) + 0.5)) - corner[1]
-                    x = int(np.floor(p[2, 0] + r * (p[2, 1] + r * p[2, 2]) + 0.5)) - corner[2]
-                    hit = 0 <= z < d and 0 <= y < h and 0 <= x < w and volume[z, y, x] > 127
+                if k < steps and inside:
+                    at = (first + k * step) / KNOT
+                    m = int(at)
+                    at -= m
+                    y = int(np.floor(p[m, 0] + at * (p[m + 1, 0] - p[m, 0]) + 0.5)) - corner[0]
+                    x = int(np.floor(p[m, 1] + at * (p[m + 1, 1] - p[m, 1]) + 0.5)) - corner[1]
+                    hit = 0 <= y < h and 0 <= x < w and volume[layer[i], y, x] > 127
                 if hit:
                     run += 1
                 elif run:
-                    if run >= least and c < MOST:
+                    if least <= run < k and c < MOST:
                         middle[i, j, c] = first + (k - (run + 1) / 2) * step
                         c += 1
                     run = 0
@@ -71,52 +81,32 @@ def _runs(volume, corner, course, first, steps, step, least):
     return count, middle
 
 
-def courses(axis: Axis, heights, rays, size: float = 1.0, half: float = 0.0, warp=None) -> np.ndarray:
-    """The way of every ray through the map in its voxels: rows x rays x (z, y, x) x powers 0, 1 and 2 of the radius.
-
-    `size` and `half` are those of the map's `View`. `warp` takes points (z, y, x) of the space of the axis to that of a map
-    made from another scan; it may bend, but no more than a parabola along a ray.
-    """
-    heights = np.asarray(heights, float)
-    centre = axis.at(heights)
-    angle = np.asarray(rays) / RAYS * 2 * np.pi
-    reach = 1250.0
-    radius = np.array([0.0, reach, 2 * reach])
-    x = centre[:, 0, None, None] + np.cos(angle)[None, :, None] * radius
-    y = centre[:, 1, None, None] + np.sin(angle)[None, :, None] * radius
-    p = np.stack([np.broadcast_to(heights[:, None, None], x.shape), y, x], -1)
-    if warp is not None:
-        p = np.asarray(warp(p.reshape(-1, 3))).reshape(p.shape)
-    p = p / size - half
-    a, b, c = p[:, :, 0], p[:, :, 1], p[:, :, 2]
-    bend = (c - 2 * b + a) / (2 * reach * reach)
-    return np.stack([a, (b - a) / reach - bend * reach, bend], -1)
-
-
-def find_lines(view, axis: Axis, heights, r0=60.0, r1=2500.0, step=0.5, least=2, warp=None, workers=2) -> Lines:
-    """All lines at `heights` between two radii in the surface map seen by `view`, `workers` blocks at a time.
+def find_lines(view, rays: Rays, heights, r0: float = START - 4, r1: float | None = None, step=0.5, least=2, workers=2) -> Lines:
+    """All lines at `heights` between two distances along the rays in the surface map seen by `view`, `workers` blocks at a time.
 
     Each stretch of a ray of at least `least` samples, `step` apart, that lies inside the predicted surface is one line.
     """
-    heights = np.asarray(heights)
+    heights = np.asarray(heights, float)
     rows, high, wide = len(heights), 12, 180
-    blocks = [(a, b) for b in range(0, RAYS, wide) for a in range(0, rows, high)]
+    blocks = [(a, b) for a in range(0, rows, high) for b in range(0, RAYS, wide)]  # in this order the chunks of one height stay in memory
+    r1 = rays.length - step if r1 is None else min(r1, rays.length - step)
     chunk, steps = np.array(view.chunks), int((r1 - r0) / step) + 1
+    knots = slice(int(r0 / KNOT), int(np.ceil(r1 / KNOT)) + 1)
 
     def read(block):
-        course = courses(axis, heights[block[0] : block[0] + high], np.arange(block[1], block[1] + wide), view.size, view.half, warp)
-        r = np.r_[np.arange(r0, r1, 24.0), r1]
-        rim = np.concatenate([course[::3, ::4], course[-1:, ::4]])  # enough rays to know which chunks are needed
-        p = np.stack([rim[:, :, d, 0, None] + r * (rim[:, :, d, 1, None] + r * rim[:, :, d, 2, None]) for d in range(3)])
-        box = [(max(int(v.min()) - 3, 0), min(int(v.max()) + 5, n)) for v, n in zip(p, view.shape)]
+        z = heights[block[0] : block[0] + high]
+        way = rays.at(z, slice(block[1], block[1] + wide)) / view.size - view.half
+        layer = np.floor(z / view.size - view.half + 0.5).astype(int)
+        p = np.concatenate([way[::3, :, knots], way[-1:, :, knots]]).reshape(-1, 2)  # enough points to know which chunks are needed
+        p = np.concatenate([p, (p[1:] + p[:-1]) / 2])
+        box = [(int(layer.min()), int(layer.max()) + 1), *((int(np.floor(v.min())) - 3, int(v.max()) + 5) for v in p.T)]
+        box = [(max(a, 0), min(b, n)) for (a, b), n in zip(box, view.shape)]
         if any(a >= b for a, b in box):
-            return np.zeros(course.shape[:2], np.int32), np.zeros(0, np.float32)
-        only = set()
-        for shift in np.ndindex(3, 3, 3):
-            near = np.stack([((v + 8 * (e - 1)) // c).astype(int).ravel() for v, e, c in zip(p, shift, chunk)], 1)
-            only |= set(map(tuple, np.unique(near, axis=0)))
+            return np.zeros(way.shape[:2], np.int32), np.zeros(0, np.float32)
+        near = np.concatenate([np.unique(((p + shift) // chunk[1:]).astype(int), axis=0) for shift in 8 * np.array([[-1, -1], [-1, 1], [1, -1], [1, 1]])])
+        only = {(k, *q) for k in range(box[0][0] // chunk[0], (box[0][1] - 1) // chunk[0] + 1) for q in map(tuple, near.tolist())}
         volume = view.read(box, only)
-        count, middle = _runs(volume, np.array([b[0] for b in box]), course, float(r0), steps, float(step), least)
+        count, middle = _runs(volume, layer - box[0][0], np.array([box[1][0], box[2][0]]), way, float(r0), steps, float(step), least)
         return count, middle[np.arange(MOST) < count[..., None]]
 
     with ThreadPoolExecutor(workers) as pool:
@@ -137,7 +127,7 @@ def find_lines(view, axis: Axis, heights, r0=60.0, r1=2500.0, step=0.5, least=2,
 
 @numba.njit(cache=True)
 def _pair(a, b, start_a, start_b, onward, cost, back, low, high):
-    """Partners of the lines of one ray on another: the order is kept, and jumps, uneven jumps and lines left alone cost."""
+    """Partners on another ray of the lines that should cross it at `a`: the order is kept, and jumps, uneven jumps and lines left alone cost."""
     na, nb = len(a), len(b)
     s = 0
     for x in range(na):
@@ -171,8 +161,8 @@ def _pair(a, b, start_a, start_b, onward, cost, back, low, high):
 
 
 @numba.njit(parallel=True, cache=True)
-def follow(radius, start, rows, rays, down, along):
-    """For every line, the line it goes on as `down` rows further or `along` rays further; -1 where it has none."""
+def follow(radius, ahead, start, rows, rays, down, along):
+    """For every line, the line it goes on as `down` rows further or `along` rays further, where it should lie at `ahead`; -1 where it has none."""
     onward = np.full(len(radius), -1, np.int32)
     for i in numba.prange(rows - down):
         cost, back = np.empty((MOST, 64)), np.empty((MOST, 64, 2), np.int32)
@@ -180,8 +170,10 @@ def follow(radius, start, rows, rays, down, along):
         for j in range(rays - along):
             c, d = i * rays + j, (i + down) * rays + j + along
             if start[c + 1] > start[c] and start[d + 1] > start[d]:
-                a, b = radius[start[c] : start[c + 1]], radius[start[d] : start[d + 1]]
-                _pair(a, b, start[c], start[d], onward, cost, back, low, high)
+                a = ahead[start[c] : start[c + 1]].copy()
+                for x in range(1, len(a)):  # where rays come very near to each other
+                    a[x] = max(a[x], a[x - 1])
+                _pair(a, radius[start[d] : start[d + 1]], start[c], start[d], onward, cost, back, low, high)
     return onward
 
 
@@ -196,16 +188,16 @@ def before(onward):
 
 
 @numba.njit(parallel=True, cache=True)
-def trust(radius, right, up, left, below):
-    """How far a link can be trusted, in per cent: it closes the loops with its neighbours on both sides and does not jump."""
+def trust(radius, beside, above, right, up, left, below):
+    """How far a link can be trusted, in per cent: it closes the loops with its neighbours on both sides and ends where it should."""
     n = len(radius)
     across, along = np.zeros(n, np.uint8), np.zeros(n, np.uint8)
     for c in numba.prange(n):
         for way in range(2):
             if way == 0:
-                on, one, other, previous = right, up, below, left
+                on, one, other, previous, ahead = right, up, below, left, beside
             else:
-                on, one, other, previous = up, right, left, below
+                on, one, other, previous, ahead = up, right, left, below, above
             d = on[c]
             if d < 0:
                 continue
@@ -215,18 +207,104 @@ def trust(radius, right, up, left, below):
                 a, b = side[c], side[d]
                 if a >= 0 and b >= 0 and on[a] >= 0:
                     loops += 1 if on[a] == b else -2
-            jump, bend = abs(radius[d] - radius[c]), 0.0
+            jump, bend = radius[d] - ahead[c], 0.0
             if previous[c] >= 0:
-                bend = max(bend, abs((radius[d] - radius[c]) - (radius[c] - radius[previous[c]])))
+                bend = max(bend, abs(jump - (radius[c] - ahead[previous[c]])))
             if on[d] >= 0:
-                bend = max(bend, abs((radius[on[d]] - radius[d]) - (radius[d] - radius[c])))
+                bend = max(bend, abs((radius[on[d]] - ahead[d]) - jump))
             v = 100.0 if loops == 2 else 80.0 if loops == 1 else 50.0 if loops == 0 else 15.0
-            v *= min(1.0, 3.0 / max(bend, 3.0)) * min(1.0, 5.0 / max(jump, 5.0))
+            v *= min(1.0, 3.0 / max(bend, 3.0)) * min(1.0, 5.0 / max(abs(jump), 5.0))
             if way == 0:
                 across[c] = max(1, int(v))
             else:
                 along[c] = max(1, int(v))
     return across, along
+
+
+@numba.njit(parallel=True, cache=True)
+def _misses(radius, beside, above, right, up, start, rows, rays, deep):
+    """How far from where it should be the middle one of the links ends in every part of the roll, for both ways, and how many links there are.
+
+    Only links that close a loop of four lines count.
+    """
+    high, wide = AROUND[0], AROUND[1]
+    blocks, columns = -(-rows // high), -(-rays // wide)
+    middle, count = np.zeros((2, blocks, columns, deep), np.float32), np.zeros((2, blocks, columns, deep), np.int32)
+    for b in numba.prange(blocks):
+        seen = np.zeros((2, columns, deep, 2 * STEPS * int(STEP) + 1), np.int32)
+        for i in range(b * high, min((b + 1) * high, rows)):
+            for j in range(rays):
+                for c in range(start[i * rays + j], start[i * rays + j + 1]):
+                    r, u = right[c], up[c]
+                    if r < 0 or u < 0 or up[r] < 0 or up[r] != right[u]:
+                        continue
+                    for way in range(2):
+                        miss = radius[r] - beside[c] if way == 0 else radius[u] - above[c]
+                        e = int(np.floor((miss + STEP) * STEPS + 0.5))
+                        if 0 <= e < seen.shape[3]:
+                            seen[way, j // wide, min(int(radius[c] / AROUND[2]), deep - 1), e] += 1
+        for way in range(2):
+            for j in range(columns):
+                for d in range(deep):
+                    n = seen[way, j, d].sum()
+                    count[way, b, j, d] = n
+                    e = below = 0
+                    while below + seen[way, j, d, e] < (n + 1) // 2:
+                        below += seen[way, j, d, e]
+                        e += 1
+                    middle[way, b, j, d] = e / STEPS - STEP
+    return middle, count
+
+
+@numba.njit(parallel=True, cache=True)
+def _move(ahead, radius, start, rows, rays, by):
+    """Moves every place by what the table `by` holds for its part of the roll, evenly from the middle of one part to the next."""
+    blocks, columns, deep = by.shape
+    for i in numba.prange(rows):
+        x = (i + 0.5) / AROUND[0] - 0.5
+        for j in range(rays):
+            y = (j + 0.5) / AROUND[1] - 0.5
+            for c in range(start[i * rays + j], start[i * rays + j + 1]):
+                z = radius[c] / AROUND[2] - 0.5
+                a, b, d = int(np.floor(x)), int(np.floor(y)), int(np.floor(z))
+                for p in range(2):
+                    for q in range(2):
+                        for r in range(2):
+                            share = (x - a if p else a + 1 - x) * (y - b if q else b + 1 - y) * (z - d if r else d + 1 - z)
+                            if share > 0:
+                                ahead[c] += share * by[min(max(a + p, 0), blocks - 1), (b + q) % columns, min(max(d + r, 0), deep - 1)]
+
+
+def _learn(radius, beside, above, start, rows, rays):
+    """Moves, in place, where lines are looked for on the next ray and on the next row to where the links around them end.
+
+    The sheets need not run squarely to the rays everywhere. Most links are right in any case, and their middle shows the way to the others.
+    """
+
+    def smooth(v):
+        return ndi.gaussian_filter(v, (0.5, 1, 1), mode=("nearest", "wrap", "nearest"))
+
+    for _ in range(ROUNDS if len(radius) else 0):
+        right, up = follow(radius, beside, start, rows, rays, 0, 1), follow(radius, above, start, rows, rays, 1, 0)
+        middle, count = _misses(radius, beside, above, right, up, start, rows, rays, int(radius.max() / AROUND[2]) + 1)
+        weight = np.where(count >= ENOUGH[0], np.minimum(count, ENOUGH[1]), 0).astype(float)
+        for way, ahead in enumerate((beside, above)):
+            total = smooth(weight[way])
+            by = np.where(total > 1e-3, smooth(middle[way] * weight[way]) / np.maximum(total, 1e-3), 0)
+            _move(ahead, radius, start, rows, rays, by.astype(np.float32))
+
+
+def expected(lines: Lines, drawn: Rays) -> np.ndarray:
+    """Where the sheet of every line should cross the next ray, and the same ray on the next row: as the rays say and the links confirm."""
+    ahead = drawn.ahead(lines.heights, lines.start, lines.radius)
+    _learn(lines.radius, *ahead, lines.start, *lines.count.shape)
+    return ahead
+
+
+def _links(radius, beside, above, start, rows, rays):
+    """The line on the next ray and the one on the next row that every line goes on as, -1 where it has none, and how far each link can be trusted."""
+    right, up = follow(radius, beside, start, rows, rays, 0, 1), follow(radius, above, start, rows, rays, 1, 0)
+    return right, up, *trust(radius, beside, above, right, up, before(right), before(up))
 
 
 @numba.njit(cache=True)
@@ -338,19 +416,12 @@ def _small_table(radius, start, cells):
     return np.r_[0, np.cumsum(count)], radius[pick], pick
 
 
-def _checked(radius, start, rows, rays, down, along):
-    """Links of a small table with their trust, one way only."""
-    right, up = follow(radius, start, rows, rays, 0, 1), follow(radius, start, rows, rays, 1, 0)
-    across, upward = trust(radius, right, up, before(right), before(up))
-    return (up, upward) if down else (right, across)
-
-
-def _seam(lines: Lines, patch):
-    """Links from the last ray to ray 0."""
+def _seam(lines: Lines, patch, beside, above):
+    """Links from the last ray to ray 0, from where the lines should lie on the next ray and row."""
     rows, rays = lines.count.shape
     cells = (np.arange(rows)[:, None] * rays + np.array([rays - 2, rays - 1, 0, 1])).ravel()
     start, r, pick = _small_table(lines.radius, lines.start, cells)
-    on, weight = _checked(r, start, rows, 4, 0, 1)
+    on, _, weight, _ = _links(r, beside[pick], above[pick], start, rows, 4)
     col = np.repeat(np.arange(rows * 4), np.diff(start)) % 4
     q = np.flatnonzero((col == 1) & (on >= 0))
     a, b = patch[pick[q]], patch[pick[on[q]]]
@@ -371,11 +442,11 @@ class Ring:
     seam: tuple  # the same for patches at the last ray and those at ray 0 that they go on as, one turn further in or out
 
     @classmethod
-    def of(cls, lines: Lines) -> "Ring":
+    def of(cls, lines: Lines, drawn: Rays) -> "Ring":
         r, start = lines.radius, lines.start
         rows, rays = lines.count.shape
-        right, up = follow(r, start, rows, rays, 0, 1), follow(r, start, rows, rays, 1, 0)
-        across, along = trust(r, right, up, before(right), before(up))
+        beside, above = expected(lines, drawn)
+        right, up, across, along = _links(r, beside, above, start, rows, rays)
         small, k = _patches(start, rows, rays, right, up, across, along, ORDER)
         size = np.bincount(small, minlength=k)
         first = np.empty(k, np.int64)
@@ -393,7 +464,7 @@ class Ring:
         used = np.flatnonzero(patch >= 0)
         cell = np.repeat(np.arange(rows * rays), lines.count.ravel())[used]
         row[patch[used]], col[patch[used]] = cell // rays, cell % rays
-        return cls(lines, patch, patches, row, col, links, _seam(lines, patch))
+        return cls(lines, patch, patches, row, col, links, _seam(lines, patch, beside, above))
 
     def spans(self):
         """First ray and width of the block of rays that every patch fills or lies in."""
@@ -410,15 +481,15 @@ class Ring:
         return used[q], used[q + 1]
 
 
-def across_border(lower: Ring, upper: Ring):
+def across_border(lower: Ring, upper: Ring, drawn: Rays):
     """Links between the last row of one ring and the first row of the ring on top of it: patches of both, and their trust."""
-    rays = lower.lines.count.shape[1]
-    rows = lower.lines.count.shape[0]
-    s1, r1, p1 = _small_table(lower.lines.radius, lower.lines.start, np.arange((rows - 2) * rays, rows * rays))
-    s2, r2, p2 = _small_table(upper.lines.radius, upper.lines.start, np.arange(2 * rays))
-    start = np.r_[s1, s1[-1] + s2[1:]]
-    on, weight = _checked(np.r_[r1, r2], start, 4, rays, 1, 0)
-    row = np.repeat(np.arange(4 * rays), np.diff(start)) // rays
+    rows, rays = lower.lines.count.shape
+    _, r1, p1 = _small_table(lower.lines.radius, lower.lines.start, np.arange((rows - 2) * rays, rows * rays))
+    _, r2, p2 = _small_table(upper.lines.radius, upper.lines.start, np.arange(2 * rays))
+    r = np.r_[r1, r2]
+    both = Lines(np.concatenate([lower.lines.count[-2:], upper.lines.count[:2]]), r, np.r_[lower.lines.heights[-2:], upper.lines.heights[:2]])
+    _, on, _, weight = _links(r, *expected(both, drawn), both.start, 4, rays)
+    row = np.repeat(np.arange(4 * rays), both.count.ravel()) // rays
     q = np.flatnonzero((row == 1) & (on >= 0))
     a, b = lower.patch[p1[q]], upper.patch[p2[on[q] - len(r1)]]
     e = (a >= 0) & (b >= 0)

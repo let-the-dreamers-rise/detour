@@ -13,7 +13,8 @@ from importlib import resources
 import numba
 import numpy as np
 
-from .lines import RAYS, Ring
+from .lines import Ring
+from .rays import KNOT, RAYS, Rays
 
 BEFORE = np.arange(-8.0, 17.0, 2.0)  # where the brightness is read, from the inner line outwards
 INSIDE = 12  # and at so many places evenly spread between the two lines
@@ -50,13 +51,13 @@ class Pairs:
         return Pairs(self.inner, self.outer, self.rays, self.readings[:, [self.names.index(q) for q in names]], list(names))
 
 
-def _planes(scan, axis, heights, reach: float):
-    """Planes of the scan at `heights` as wide as all rays of length `reach`, and the y and x where they begin, in its voxels."""
-    centre = axis.at(np.asarray(heights, float))[:, ::-1]
-    low = np.maximum(((centre.min(0) - reach) / scan.size - scan.half).astype(int) - 2, 0)
-    high = np.minimum(((centre.max(0) + reach) / scan.size - scan.half).astype(int) + 3, scan.shape[1:])
+def _planes(scan, heights, points):
+    """Planes of the scan at `heights` that hold all `points` (y, x), and the y and x where they begin, in its voxels."""
+    points = points.reshape(-1, 2) / scan.size - scan.half
+    low, high = np.maximum(points.min(0).astype(int) - 2, 0), np.minimum(points.max(0).astype(int) + 3, scan.shape[1:])
+    low = np.minimum(low, high - 1)  # one voxel where all of them lie outside
     box = ((0, 0), (int(low[0]), int(high[0])), (int(low[1]), int(high[1])))
-    return scan.read(box, planes=_nearest(scan, heights)), int(low[0]), int(low[1])
+    return scan.read(box, planes=_nearest(scan, heights)), low
 
 
 def _nearest(scan, heights):
@@ -64,17 +65,17 @@ def _nearest(scan, heights):
     return np.floor(np.asarray(heights) / scan.size - scan.half + 0.5).astype(int)
 
 
-def brightness(scan, axis, lines, planes: int = 2) -> tuple[float, float]:
+def brightness(scan, rays: Rays, lines, planes: int = 2) -> tuple[float, float]:
     """Brightness of air and of papyrus: the most common dark value beside the lines, and the middle value on them."""
     beside, on, start = np.zeros(65536, np.int64), [], lines.start
     for i in np.linspace(0, len(lines.heights) - 1, planes + 2)[1:-1].astype(int):
-        z = np.array([float(lines.heights[i])])
-        image, y0, x0 = _planes(scan, axis, z, float(lines.radius.max()) + 8)
-        angle = np.repeat(np.arange(RAYS), lines.count[i]) / RAYS * 2 * np.pi
-        r, c = lines.radius[start[i * RAYS] : start[(i + 1) * RAYS]], axis.at(z)[0]
+        z, ray = float(lines.heights[i]), np.repeat(np.arange(RAYS), lines.count[i])
+        r = lines.radius[start[i * RAYS] : start[(i + 1) * RAYS]]
         for shift in (0.0, -7.0, 7.0):
-            x = ((c[0] + (r + shift) * np.cos(angle)) / scan.size - scan.half - x0).round().astype(int)
-            y = ((c[1] + (r + shift) * np.sin(angle)) / scan.size - scan.half - y0).round().astype(int)
+            points = rays.place(z, ray, r + shift)
+            if shift == 0:
+                image, first = _planes(scan, [z], np.concatenate([points - 8, points + 8]))
+            y, x = (points / scan.size - scan.half - first).round().astype(int).T
             ok = (x >= 0) & (y >= 0) & (x < image.shape[2]) & (y < image.shape[1])
             v = image[0, y[ok], x[ok]]
             v = v[v > 0]
@@ -105,8 +106,11 @@ def _at(profile, x, top):
 
 
 @numba.njit(cache=True, nogil=True, fastmath=True)
-def _read_row(image, y0, x0, cy, cx, size, half, start, radius, a, b, slot, air, papyrus, before, out, rays):
-    """Adds up the readings of one row of rays: those of lines a and b go to row slot of `out`, and count one in `rays`."""
+def _read_row(image, way, start, radius, a, b, slot, air, papyrus, before, out, rays):
+    """Adds up the readings of one row of rays: those of lines a and b go to row slot of `out`, and count one in `rays`.
+
+    `way` holds the points (y, x) of every ray in voxels of the image, `KNOT` units apart.
+    """
     h, w = image.shape
     most = int(radius[start[0] : start[-1]].max()) + BEYOND + 2
     light, mass = np.empty(most, np.float32), np.empty(most + 1, np.float32)
@@ -116,11 +120,12 @@ def _read_row(image, y0, x0, cy, cx, size, half, start, radius, a, b, slot, air,
             t += 1
         if t >= len(a) or a[t] >= start[j + 1]:
             continue
-        top = int(radius[start[j + 1] - 1]) + BEYOND
-        c, s = np.cos(j * 2 * np.pi / RAYS), np.sin(j * 2 * np.pi / RAYS)
+        top = min(int(radius[start[j + 1] - 1]) + BEYOND, int((way.shape[1] - 1) * KNOT))
         mass[0] = 0
         for k in range(top):
-            y, x = (cy + s * k) / size - half - y0, (cx + c * k) / size - half - x0
+            m = int(k / KNOT)
+            f = k / KNOT - m
+            y, x = way[j, m, 0] * (1 - f) + way[j, m + 1, 0] * f, way[j, m, 1] * (1 - f) + way[j, m + 1, 1] * f
             i, l = int(np.floor(y)), int(np.floor(x))
             v = 0.0
             if 0 <= i < h - 1 and 0 <= l < w - 1:
@@ -157,11 +162,11 @@ def _read_row(image, y0, x0, cy, cx, size, half, start, radius, a, b, slot, air,
             t += 1
 
 
-def read_between(ring: Ring, scan, axis, air: float, papyrus: float, workers: int = 2) -> Pairs:
+def read_between(ring: Ring, scan, rays: Rays, air: float, papyrus: float, workers: int = 2) -> Pairs:
     """Mean readings between every two patches that follow each other, from the scan seen by `scan`."""
     a, b, number, inner, outer = pairs_of(ring)
     lines, start = ring.lines, ring.lines.start
-    total, rays = np.zeros((len(inner), len(NAMES) - 1), np.float32), np.zeros(len(inner), np.int32)
+    total, number_of = np.zeros((len(inner), len(NAMES) - 1), np.float32), np.zeros(len(inner), np.int32)
     layer = _nearest(scan, lines.heights) // scan.chunks[0]  # rows in the same layer of chunks are read together, unless they are too many
     spans = [
         part for rows in np.split(np.arange(len(layer)), np.flatnonzero(np.diff(layer)) + 1) for part in np.array_split(rows, -(-len(rows) // 48))
@@ -172,26 +177,27 @@ def read_between(ring: Ring, scan, axis, air: float, papyrus: float, workers: in
         known, slot = np.unique(number[lo:hi], return_inverse=True)
         out, count = np.zeros((len(known), total.shape[1]), np.float32), np.zeros(len(known), np.int32)
         if hi > lo:
-            radius = lines.radius[start[rows[0] * RAYS] : start[(rows[-1] + 1) * RAYS]]
-            image, y0, x0 = _planes(scan, axis, lines.heights[rows], float(radius.max()) + BEYOND + 4)
-            centre = axis.at(np.asarray(lines.heights[rows], float))
+            far = float(lines.radius[start[rows[0] * RAYS] : start[(rows[-1] + 1) * RAYS]].max()) + BEYOND
+            knots, z = int(far / KNOT) + 2, lines.heights[rows]
+            image, first = _planes(scan, z, rays.at(z[[0, -1]])[:, :, :knots])
             for k, i in enumerate(rows):
                 m0, m1 = np.searchsorted(a, [start[i * RAYS], start[(i + 1) * RAYS]])
                 if m1 > m0:
+                    way = rays.at(z[k])[0, :, :knots] / scan.size - scan.half - first
                     _read_row(
-                        image[k], y0, x0, centre[k, 1], centre[k, 0], scan.size, scan.half, start[i * RAYS : (i + 1) * RAYS + 1], lines.radius,
-                        a[m0:m1], b[m0:m1], slot[m0 - lo : m1 - lo], air, papyrus, BEFORE, out, count,
+                        image[k], way, start[i * RAYS : (i + 1) * RAYS + 1], lines.radius, a[m0:m1], b[m0:m1], slot[m0 - lo : m1 - lo],
+                        air, papyrus, BEFORE, out, count,
                     )  # fmt: skip
         return known, out, count
 
     with ThreadPoolExecutor(workers) as pool:
         for known, part, count in pool.map(read, spans):
             total[known] += part
-            rays[known] += count
-    mean = total / np.maximum(rays, 1)[:, None]
+            number_of[known] += count
+    mean = total / np.maximum(number_of, 1)[:, None]
     gap = mean[:, NAMES.index("gap")]
     mean[:, -1] = np.sqrt(np.maximum(mean[:, -1] - gap * gap, 0))
-    return Pairs(inner, outer, rays, np.c_[mean, np.log2(np.maximum(rays, 1))].astype(np.float32), NAMES)
+    return Pairs(inner, outer, number_of, np.c_[mean, np.log2(np.maximum(number_of, 1))].astype(np.float32), NAMES)
 
 
 def surroundings(pairs: Pairs, ring: Ring) -> np.ndarray:

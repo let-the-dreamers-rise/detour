@@ -14,7 +14,7 @@ import time
 import numcodecs
 import numpy as np
 import tifffile
-from numba import njit, prange, set_num_threads
+from numba import config, njit, prange, set_num_threads
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from .slabs import voxel_size
@@ -185,13 +185,15 @@ def run(args) -> list[str]:
         raise ValueError("Two of the surfaces have the same name. Give them different output folders.")
     if args.layers < 1 or args.workers < 1:
         raise ValueError("--layers and --workers must be at least 1.")
-    set_num_threads(min(args.workers, os.cpu_count() or 1))
+    set_num_threads(min(args.workers, config.NUMBA_NUM_THREADS))
     voxel = args.voxel_um or voxel_size(args.scan)
     if not voxel or voxel <= 0:
         raise ValueError("The scan's name does not say how large its voxels are. Give their size with --voxel-um.")
     scan = Prediction(args.scan)
     level = nearest_level(scan, voxel, args.um)
     um = voxel * 2**level
+    if np.dtype(scan.meta(level)["dtype"]) != np.uint8:
+        raise ValueError(f"The scan holds {np.dtype(scan.meta(level)['dtype'])} values. The ink models take 8 bits, so give the 8-bit scan.")
     heights = None if args.z0 is None and args.z1 is None else (args.z0 or 0, np.inf if args.z1 is None else args.z1)
     stacks = [Stack(os.path.join(args.out, f"{n}.zarr"), s, level, um, args.layers, heights) for n, s in zip(names, args.surfaces)]
     rows = max(-(-s.shape[0] // CHUNK) for s in stacks)

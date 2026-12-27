@@ -5,11 +5,15 @@ import hashlib
 import json
 import os
 
+import numba
 import numpy as np
+
+from .rays import Rays
 
 FORMAT = "winding_inference_crossings"
 VERSION = 1
 SHARD = 128  # rows of the grid in one shard
+STRAIGHT = 0.5  # how far a straight piece may pass from the points it stands for, in the unit of the rays
 SCHEDULE = ("fingerprint", "elapsed_seconds", "export_workers", "rays_per_task")  # fields the fingerprint leaves out
 
 
@@ -29,14 +33,41 @@ def _save(folder: str, name: str, value: np.ndarray) -> dict:
     return {"file": f"{name}.npy", "sha256": digest, "shape": list(value.shape), "dtype": value.dtype.str}
 
 
-def write_windings(folder: str, radius, zs, centre, angle, first_turn: int = 0, scale: float = 1.0, every: tuple[int, int] = (4, 4)) -> dict:
-    """Write one ray from the axis for every `every` rows and rays of `radius` (turns x rows x rays, NaN where no sheet was traced).
+@numba.njit(cache=True)
+def _chords(points, first, off):
+    """First and last point of straight pieces that follow each other along every ray, so that none leaves a point in between by more than `off`."""
+    out, n = np.empty((len(points), 2), np.int64), 0
+    for q in range(len(first) - 1):
+        a, end = first[q], first[q + 1] - 1
+        while a < end:
+            b = a + 1
+            while b < end:
+                dy, dx = points[b + 1, 0] - points[a, 0], points[b + 1, 1] - points[a, 1]
+                size = max(np.hypot(dy, dx), 1e-9)
+                far, before, straight = 0.0, 0.0, True
+                for c in range(a + 1, b + 1):
+                    y, x = points[c, 0] - points[a, 0], points[c, 1] - points[a, 1]
+                    along = (y * dy + x * dx) / size
+                    far = max(far, abs(y * dx - x * dy) / size)
+                    straight &= before < along < size
+                    before = along
+                if far > off or not straight:
+                    break
+                b += 1
+            out[n, 0], out[n, 1] = a, b
+            n += 1
+            a = b
+    return out[:n]
 
-    A ray lists where it meets the sheet and on which turn. Rays that meet it fewer than twice say nothing about turns and
-    are left out. `scale` multiplies coordinates, e.g. 4 where the prediction is 4 times coarser than the scan. Returns the manifest.
+
+def write_windings(folder: str, radius, zs, rays: Rays, first_turn: int = 0, scale: float = 1.0, every: tuple[int, int] = (4, 4)) -> dict:
+    """Write where every so many of the `rays` meet the sheet and on which turn, for `radius` (turns x rows x rays, NaN where nothing was traced).
+
+    The format knows straight rays only, so a bent one is written as straight pieces that share their ends. Rays that meet the
+    sheet fewer than twice say nothing about turns and are left out. `scale` multiplies coordinates, e.g. 4 where the
+    prediction is 4 times coarser than the scan. Returns the manifest.
     """
     rows, cols = np.arange(0, radius.shape[1], every[0]), np.arange(0, radius.shape[2], every[1])
-    way = np.c_[np.zeros(len(cols)), np.sin(angle[cols]), np.cos(angle[cols])]
     shards = []
     for start in range(0, len(rows), SHARD):
         part = rows[start : start + SHARD]
@@ -48,19 +79,27 @@ def write_windings(folder: str, radius, zs, centre, angle, first_turn: int = 0, 
         ray, turn = np.nonzero(met[kept])
         t = r[kept][ray, turn]
         order = np.lexsort((t, ray))
-        i, j = part[kept // len(cols)], kept % len(cols)
+        ray, turn, t = ray[order], turn[order], t[order]
+        z = np.asarray(zs, float)[part[kept[ray] // len(cols)]]
+        points = rays.place(z, cols[kept[ray] % len(cols)], t)
+        a, b = _chords(points, np.r_[0, np.cumsum(met[kept].sum(1))], STRAIGHT).T
+        way = points[b] - points[a]
+        way /= np.maximum(np.hypot(*way.T), 1e-9)[:, None]
+        many = b - a + 1
+        piece = np.repeat(np.arange(len(a)), many)
+        q = np.arange(many.sum()) - np.repeat(np.r_[0, np.cumsum(many)[:-1]], many) + a[piece]
         values = {
-            "ray_origin_zyx": np.c_[zs[i], centre[i, 1], centre[i, 0]].astype("<f4") * np.float32(scale),
-            "ray_step_zyx": way[j].astype("<f4"),
-            "crossing_offsets": np.r_[0, np.cumsum(met[kept].sum(1))].astype("<i8"),
-            "crossing_t": t[order].astype("<f4") * np.float32(scale),
-            "crossing_level": (turn[order] + first_turn).astype("<i2"),
-            "seed_winding": (met[kept].argmax(1) + first_turn).astype("<i2"),
+            "ray_origin_zyx": np.c_[z[a], points[a]].astype("<f4") * np.float32(scale),
+            "ray_step_zyx": np.c_[np.zeros(len(a)), way].astype("<f4"),
+            "crossing_offsets": np.r_[0, np.cumsum(many)].astype("<i8"),
+            "crossing_t": ((points[q] - points[a][piece]) * way[piece]).sum(1).astype("<f4") * np.float32(scale),
+            "crossing_level": (turn[q] + first_turn).astype("<i2"),
+            "seed_winding": (turn[a] + first_turn).astype("<i2"),
         }
         name = f"rows_{part[0]:05d}"
         os.makedirs(os.path.join(folder, name), exist_ok=True)
         arrays = {k: _save(os.path.join(folder, name), k, v) for k, v in values.items()}
-        shards.append({"name": name, "num_retained_rays": len(kept), "num_crossings": len(t), "arrays": arrays})
+        shards.append({"name": name, "num_retained_rays": len(a), "num_crossings": len(q), "arrays": arrays})
     if not shards:
         raise ValueError("No ray meets the sheet twice, so there are no turns to write.")
     manifest = {
