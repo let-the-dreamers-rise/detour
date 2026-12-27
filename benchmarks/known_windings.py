@@ -50,7 +50,7 @@ def read_windings(folder: str, axis, scale: float, heights) -> tuple[np.ndarray,
 
 def score_windings(sheet: Turns, points, ray, number, near: float) -> dict:
     """How many crossings lie on the known sheet, and for every distance in turns how many pairs there are and which share of them is right."""
-    way, _, off = sheet.look_up(points, near)
+    way, _, off, _ = sheet.look_up(points, near)
     on = np.flatnonzero(np.isfinite(way))
     turn = np.round(way[on] - from_axis(points[on], sheet.axis)[0]).astype(int)
     on = on[order := np.lexsort((off[on], turn, ray[on]))]

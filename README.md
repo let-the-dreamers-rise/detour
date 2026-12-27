@@ -167,7 +167,7 @@ detour-roll $S/representations/predictions/surfaces/20260102150214-surface-20260
     --z0 11900 --z1 19600 -o strip
 ```
 
-This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. Leave out `--axis` too, and DETOUR finds the scroll's axis itself: the command then needs only the surface prediction and the scan it was made from. A run that was stopped goes on where it was.
+This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. Leave out `--axis` too, and DETOUR finds the scroll's axis itself: the command then needs only the surface prediction and the scan it was made from. A run that was stopped goes on where it was, also in the middle of the longest step, the count of all heights together, which says every five minutes how far it is.
 
 | In the output folder | What it holds |
 |---|---|
@@ -247,22 +247,46 @@ In a numbered scroll every place on the papyrus has an address: its turn, and ho
 
 ```
 20260108000000-w041_2026010816: 37.7 cm2, 35% of it at heights that were numbered. Of that part
-    56% on one sheet, turn 44.72 to 45.82
-    31% elsewhere, mostly 1 turn further out. It leaves the sheet near 11352, 16563, 15285
-    13% with no turn near
-    90% the same papyrus as 20260206000000-w042_2026020613
+    60% on one sheet, turn 46.72 to 47.82
+    35% elsewhere, mostly 1 turn further out. It leaves the sheet near 17902, 10584, 14440
+    5% with no turn near
+    89% the same papyrus as 20260206000000-w042_2026020613
 20260206000000-w042_2026020613: 36.1 cm2, 36% of it at heights that were numbered. Of that part
-    49% on one sheet, turn 44.73 to 45.79
-    40% elsewhere, mostly 1 turn further out. It leaves the sheet near 17757, 10312, 16481
-    11% with no turn near
-    91% the same papyrus as 20260108000000-w041_2026010816
+    51% on one sheet, turn 46.73 to 47.79
+    45% elsewhere, mostly 1 turn further out. It leaves the sheet near 17476, 10207, 16462
+    4% with no turn near
+    92% the same papyrus as 20260108000000-w041_2026010816
 ```
 
-- **Which turns.** Turn 44.72 is on `t044`, 72% of the way out to `t045`. A piece may go round the scroll many times.
+- **Which turns.** Turn 46.72 is on `t046`, 72% of the way out to `t047`. A piece may go round the scroll many times.
 - **Where it leaves its sheet.** A piece that stays on one sheet comes one turn further each time it has gone round. Where that breaks, the piece has slid onto another sheet, or DETOUR has miscounted, and that is the place to look at.
-- **The same papyrus twice.** These two layers are almost the same papyrus, and so are w045 and w046, to 80%. Of the other neighbours among the 37 published layers none share more than a third.
+- **The same papyrus twice.** These two layers are almost the same papyrus, and w045 and w046 are to about 80%. Of the other neighbours among the 37 published layers none share more than about a third.
 
 `addresses/where.csv` holds the same for every piece, and `addresses/abs_winding.json` holds points on the pieces with their absolute winding numbers. So the spiral fitter can take patches of any origin and know the turn of each one. `--at 11352 16563 15285` says on which turn a single point of the scan lies.
+
+### What nobody has traced yet
+
+```bash
+detour-where strip --published --missing -o addresses
+```
+
+`--published` takes every surface of this scroll that the scroll team's catalog lists in the voxels of the same scan. `--missing` turns the question round: which papyrus lies on none of the pieces? For PHerc. 0139 the command reads the 37 published layers and ends with
+
+```
+Missing: 619.4 of 1050.1 cm2 lie on none of these pieces
+    none lies on turns 6 to 26, 68 to 123
+    turn 65.19 to 68.05: 38.5 cm2, beside 20250223000000-w059_2025022312, 20260210000000-w058_2026021020
+    turn 50.39 to 52.76: 15.7 cm2, beside 20260206000001-w047_2026020613, 20260325000000-w046_20260325, 20260126000000-w045_2026012619, 20260115000000-w044_2026011522 and 1 more
+    turn 26.96 to 29.01: 15.3 cm2, beside 20260311000000-w023_202603112281
+    turn 47.09 to 47.51: 1.5 cm2, beside 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260112000000-w043_2026011217, 20250831000000-w040_2025083102
+    turn 46.09 to 46.39: 1.5 cm2, beside 20250831000000-w040_2025083102, 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260302000000-w039_2026030210
+    9 smaller gaps
+```
+
+- **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip` and reaching 2 mm onto the pieces beside it. `detour-layers` lays it flat for the ink models like any other surface.
+- **`addresses/missing.csv`** says for every turn how much of it is missing, from where to where, which pieces cover the rest, and which surface holds the missing part. For a turn that no piece touches that is the turn itself, in `strip/turns/`.
+
+Name your own pieces as well, `detour-where strip my_patches --published --missing -o addresses`, and the answer is what is left after them: where to trace next.
 
 ## Lay turns flat for the ink models
 

@@ -161,14 +161,14 @@ class Slab:
             parts.append((p.inner[k], p.outer[k], np.full(len(k), turn), up[k] * p.rays[k], down[k] * p.rays[k], np.zeros(len(k), bool)))
         return [np.concatenate(v) for v in zip(*parts)]
 
-    def _count(self, wishes, workers: int) -> tuple[np.ndarray, np.ndarray]:
+    def _count(self, wishes, workers: int, watch=None) -> tuple[np.ndarray, np.ndarray]:
         row, col = self.ring.row, self.ring.col
         parts = [row // PART * 8 + col // 180, col // 360]
-        return number_in_parts(self.ring.patches, *wishes[:5], parts, wishes[5], threads=workers, scale=SCALE)
+        return number_in_parts(self.ring.patches, *wishes[:5], parts, wishes[5], threads=workers, scale=SCALE, watch=watch)
 
-    def count(self, seam: int, workers: int = 4) -> tuple[np.ndarray, np.ndarray]:
+    def count(self, seam: int, workers: int = 4, watch=None) -> tuple[np.ndarray, np.ndarray]:
         """The turn of every patch by the evidence of this slab alone, and what each of its `wishes` carries. The innermost turn found is 0."""
-        turn, flow = self._count(self.wishes(seam), workers)
+        turn, flow = self._count(self.wishes(seam), workers, watch)
         return turn - turn[self.pairs.inner].min(), flow
 
     def winding(self) -> np.ndarray:

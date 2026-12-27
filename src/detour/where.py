@@ -20,6 +20,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 
 from .axis import load_axis
+from .catalog import published
+from .missing import missing_in_words, write_missing
 from .numbered import Turns, common_turn, from_axis, read, surface
 from .spiral import fitted_turn, write_numbers
 from .tifxyz import surface_area
@@ -45,6 +47,7 @@ class Piece:
     beyond: float = 1.0  # share of it at heights that were not numbered
     place: np.ndarray | None = None  # rows x columns: how far out along the papyrus, if the piece stays on the sheet that most of it is on
     met: np.ndarray | None = None  # the same by the turn that is nearest to every point, NaN where none is near
+    turn: np.ndarray | None = None  # the number of that turn
     off: np.ndarray | None = None  # by how many turns the two differ
 
 
@@ -102,13 +105,13 @@ def find(piece: Piece, turns: Turns, near: float) -> None:
     z = piece.points[..., 2]
     within = (z >= turns.heights[0]) & (z <= turns.heights[1])
     piece.beyond = 1 - within[seen].mean()
-    piece.met = np.full(seen.shape, np.nan)
+    piece.met, piece.turn = np.full((2, *seen.shape), np.nan)
     if not within.any():
         return
-    way, place, _ = turns.look_up(piece.points[within], near)
+    way, place, _, turn = turns.look_up(piece.points[within], near)
     if not np.isfinite(way).any():
         return
-    piece.met[within] = place
+    piece.met[within], piece.turn[within] = place, turn
     off = np.full(seen.shape, np.nan)
     gone = turns.seam * gone_round(piece.points, from_axis(piece.points, turns.axis)[0])
     off[within] = turns.seam * way - gone[within]
@@ -202,6 +205,13 @@ def run(args) -> list[dict]:
         belong = {k: v for k, v in json.load(f).items() if k == "coordinates"}
     um, axis = scan["scroll"]["voxel_size_um"], load_axis(os.path.join(args.roll, names[2]))
     paths, pieces = [found for path in args.pieces for found in surfaces(path)], []
+    if args.published:
+        with open(os.path.join(args.roll, "roll.json")) as f:
+            scanned = json.load(f)["scan"]
+        found = published(scanned)
+        if not found:
+            raise ValueError(f"The scroll team's catalog holds no published surface in the voxels of {scanned}.")
+        paths += found
     for path in paths:
         pieces.append(read_piece(path, scan["volume_uuid"], um, args.scale))
         if len(paths) > 1:
@@ -212,7 +222,7 @@ def run(args) -> list[dict]:
     spots = np.array(args.at or [], float).reshape(-1, 3)
     heights = np.concatenate([spots[:, 2], *([np.nanmin(p.points[..., 2]), np.nanmax(p.points[..., 2])] for p in pieces)])
     turns = Turns(os.path.join(args.roll, "turns"), axis, 1.0, (heights.min() - MARGIN / um, heights.max() + MARGIN / um), EVERY)
-    for spot, (_, place, far) in zip(spots, turns.look_up(spots, args.near / um).T if len(spots) else []):
+    for spot, (_, place, far, _) in zip(spots, turns.look_up(spots, args.near / um).T if len(spots) else []):
         found = f"turn {place:.2f}, {far * um:.0f} µm from its surface" if np.isfinite(place) else f"no turn within {args.near:.0f} µm"
         print(f"{', '.join(f'{v:g}' for v in spot)}: {found}")
     for piece in pieces:
@@ -228,6 +238,8 @@ def run(args) -> list[dict]:
             table.writerows({k: round(float(v), 4) if isinstance(v, float) else v for k, v in row.items()} for row in rows)
         numbered = {piece.name: numbered_marks(piece, turns, um) for piece in pieces if piece.off is not None}
         write_numbers(os.path.join(args.out, "abs_winding.json"), numbered, belong)
+    if args.missing:
+        print(missing_in_words(write_missing(args.roll, pieces, turns, um, args.out)))
     return rows
 
 
@@ -235,13 +247,17 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-where", description="Say on which turns of a numbered scroll pieces of it lie, whoever traced them.")
     p.add_argument("roll", help="folder that detour-roll wrote")
     p.add_argument("pieces", nargs="*", help="tifxyz surfaces, here or on the web, or folders that hold some, in the voxels of the same scan")
+    p.add_argument("--published", action="store_true", help="also take every surface of this scroll that the scroll team has published in the voxels of the scan")
     p.add_argument("--at", nargs=3, type=float, action="append", metavar=("X", "Y", "Z"), help="also say on which turn this point of the scan lies")
     p.add_argument("-o", "--out", help="folder for where.csv and for abs_winding.json, the turn numbers of the pieces for the spiral fitter")
+    p.add_argument("--missing", action="store_true", help="also write what none of the pieces covers, as surfaces and as missing.csv")
     p.add_argument("--near", type=float, default=56.0, help="a point lies on a turn that is at most so many micrometres away (default: %(default)s)")
     p.add_argument("--scale", type=float, help="voxels of the scan in one voxel of the pieces (default: what their meta.json says, or 1)")
     args = p.parse_args(argv)
-    if not args.pieces and not args.at:
-        p.error("name a piece, or a point with --at")
+    if not (args.pieces or args.published or args.at):
+        p.error("name a piece, or a point with --at, or take the published pieces with --published")
+    if args.missing and not (args.out and (args.pieces or args.published)):
+        p.error("--missing needs the pieces that there are, and a folder to write to with -o")
     try:
         run(args)
     except (ValueError, OSError, KeyError) as e:

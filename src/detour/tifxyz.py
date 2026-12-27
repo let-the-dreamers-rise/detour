@@ -66,8 +66,12 @@ def frame(prediction: str, coords: float) -> dict:
     return {"coordinates": {"volume_uuid": name[1], "scale_factor": coords / 2 ** int(name[2])}} if name else {}
 
 
-def surface_area(p) -> float:
-    """Area of the quads whose four corners are present, in square voxels."""
+def surface_area(p, every: int = 1) -> float:
+    """Area of the quads whose four corners are present, in square voxels.
+
+    With `every`, only every so many-th row and column counts: between close points their unevenness would be taken for area.
+    """
+    p = p[::every, ::every]
     a = np.linalg.norm(np.cross(p[1:, :-1] - p[:-1, :-1], p[:-1, 1:] - p[:-1, :-1]), axis=-1)
     b = np.linalg.norm(np.cross(p[1:, :-1] - p[1:, 1:], p[:-1, 1:] - p[1:, 1:]), axis=-1)
     return float(np.nansum(a + b) / 2)

@@ -1,20 +1,15 @@
-"""Which way the papyrus winds, on spirals made of pieces and on what the team's catalog may say."""
-
-import gzip
-import json
+"""Which way the papyrus winds, on spirals made of pieces and by the team's rule."""
 
 import numpy as np
 import pytest
 
-from detour import sense as module
+from detour.catalog import FLAGS
 from detour.sense import (
     CLEAR,
-    FLAGS,
     SEEN,
     _outside_itself,
     _root,
     _sheets,
-    catalog_flags,
     catalog_sense,
     once_round,
     runs_down,
@@ -113,57 +108,18 @@ def test_joining_agrees_with_a_slow_reference():
 
 
 RULE = [(True, True, 1), (False, False, 1), (True, False, -1), (False, True, -1)]
-SCAN = "https://bucket.s3.amazonaws.com/PHerc0001/volumes/20260101000000-9.362um-1m-80keV-masked.zarr"
 
 
-def catalog(**properties):
-    return {"samples": {"PHerc0001": {"volumes": {"20260101000000": {"properties": properties}}}}}
-
-
-@pytest.mark.parametrize("packed", [False, True])
-@pytest.mark.parametrize("scan", [SCAN, SCAN + "/", SCAN.replace("https://bucket.s3.amazonaws.com", "s3://bucket")])
 @pytest.mark.parametrize("top, left, winds", RULE)
-def test_the_catalog_of_the_bucket_is_asked(monkeypatch, packed, scan, top, left, winds):
-    asked, raw = [], json.dumps(catalog(z_direction_is_top_to_bottom=top, left_handed_coordinates=left)).encode()
-    monkeypatch.setattr(module, "download", lambda address: asked.append(address) or (gzip.compress(raw) if packed else raw))
-    flags = catalog_flags(scan)
-    assert asked == ["https://bucket.s3.amazonaws.com/metadata.json"]
-    assert flags == dict(zip(FLAGS, (top, left))) and catalog_sense(flags) == winds
+def test_the_flags_of_the_catalog_tell_the_direction(top, left, winds):
+    assert catalog_sense(dict(zip(FLAGS, (top, left)))) == winds
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        None,
-        b"",
-        b"\x1f\x8bbroken",
-        b"<html>",
-        b"[]",
-        b"{}",
-        json.dumps(catalog()).encode(),
-        json.dumps(catalog(z_direction_is_top_to_bottom=None, left_handed_coordinates=None)).encode(),
-        json.dumps({"samples": {"PHerc0002": {}}}).encode(),
-        json.dumps({"samples": {"PHerc0001": {"volumes": {"20260101000000": {"properties": None}}}}}).encode(),
-        gzip.compress(b"{}" * 50)[:-12],
-    ],
-)
-def test_a_catalog_that_does_not_know_the_scan_settles_nothing(monkeypatch, raw):
-    monkeypatch.setattr(module, "download", lambda address: raw)
-    assert catalog_flags(SCAN) == {} and catalog_sense({}) == 0
-
-
-@pytest.mark.parametrize("known", [*FLAGS])
-def test_what_the_catalog_leaves_open_is_left_out(monkeypatch, known):
-    monkeypatch.setattr(module, "download", lambda address: json.dumps(catalog(**dict.fromkeys(FLAGS) | {known: False})).encode())
-    assert catalog_flags(SCAN) == {known: False} and catalog_sense({known: False}) == 0
+@pytest.mark.parametrize("known", [{}, *({flag: False} for flag in FLAGS)])
+def test_one_flag_alone_settles_nothing(known):
+    assert catalog_sense(known) == 0
 
 
 @pytest.mark.parametrize("top, left, winds", RULE)
 def test_the_direction_tells_which_end_of_the_scroll_is_up(top, left, winds):
     assert runs_down(winds, left) is top
-
-
-def test_a_scan_on_this_computer_or_elsewhere_has_no_catalog(monkeypatch):
-    monkeypatch.setattr(module, "download", lambda address: pytest.fail(f"asked for {address}"))
-    for scan in ("/data/PHerc0001/volumes/20260101000000-9.362um-1m-80keV-masked.zarr", "https://example.org/scan.zarr", SCAN.replace("volumes", "scans")):
-        assert catalog_flags(scan) == {}

@@ -176,6 +176,19 @@ def test_a_piece_on_the_web(roll, monkeypatch):
     assert ask(folder, here.replace(str(folder), "https://bucket")) == ask(folder, here)
 
 
+def test_the_published_pieces_are_taken_by_themselves(roll, monkeypatch, capsys):
+    _, folder, cut = roll
+    pieces, asked = [cut(f"{name}/mesh/x.tifxyz", SHORT + k) for k, name in enumerate(("w041", "w042", "mine"))], []
+    monkeypatch.setattr(where, "published", lambda scan: asked.append(scan) or pieces[:2])
+    (folder / "roll" / "roll.json").write_text(json.dumps({"scan": "address of the scan"}))
+    assert list(ask(folder, "--published")) == ["w041", "w042"]
+    assert list(ask(folder, pieces[2], "--published")) == ["mine", "w041", "w042"]
+    assert asked == ["address of the scan"] * 2
+    monkeypatch.setattr(where, "published", lambda scan: [])
+    assert where.main([str(folder / "roll"), pieces[2], "--published"]) == 1
+    assert "holds no published surface in the voxels of address of the scan" in capsys.readouterr().err
+
+
 def test_single_points(roll, capsys):
     winds, folder, _ = roll
     x, y, z = papyrus(np.array([5.5]), winds, AWAY)[3, 0]

@@ -5,13 +5,14 @@ import pytest
 import scipy.sparse as sp
 from scipy.optimize import linprog
 
+from detour import turns
 from detour.turns import HEAVY, Wishes, cost, number_in_parts
 
 
-def number(n, *wishes, start=None, flow=None):
+def number(n, *wishes, **how):
     all_at_once = Wishes()
-    all_at_once.add(*wishes, flow)
-    return all_at_once.number(n, start)
+    all_at_once.add(*wishes)
+    return all_at_once.number(n, **how)
 
 
 def wishes(rng, n, m, top):
@@ -82,6 +83,28 @@ def test_a_good_start_changes_nothing_but_the_time():
     t, _, a, b, d, _ = roll(wrong=0.3, seed=3)
     w = a, b, d, np.ones(len(a)), np.full(len(a), 0.5)
     assert cost(number(len(t), *w, start=t * 2), *w) == cost(number(len(t), *w), *w)
+
+
+def test_a_stopped_count_goes_on_where_it_was(monkeypatch):
+    monkeypatch.setattr(turns, "PAUSE", 1)
+    t, _, a, b, d, link = roll(turns=40, cols=60, wrong=0.4, seed=5)
+    w = a, b, d, *np.random.default_rng(5).integers(1, 40, (2, len(a))) / 20
+    seen = []
+
+    def watch(x, flow, left):
+        seen.append((x.copy(), flow.copy(), left))
+
+    best = cost(number(len(t), *w, watch=watch), *w)
+    left = [share for *_, share in seen]
+    assert len(left) > 20 and 1 >= left[0] and left[-1] > 0 and np.all(np.diff(left) <= 0)
+    x, flow, _ = seen[len(seen) * 2 // 3]
+    assert cost(x, *w) > best + 1
+    seen.clear()
+    assert cost(number(len(t), *w, start=x, flow=flow, watch=watch), *w) == pytest.approx(best)
+    assert len(seen) < len(left) / 2
+    seen.clear()
+    assert cost(number_in_parts(len(t), *w, [t // 20], link, watch=watch)[0], *w) == pytest.approx(best)
+    assert all(len(x) == len(t) for x, *_ in seen) and seen  # only the count of all pieces together is told of
 
 
 def test_evidence_gathered_in_parts_gives_the_same_numbers():

@@ -74,6 +74,11 @@ def way_round(points, axis) -> tuple[np.ndarray, np.ndarray]:
     return nearest_whole(a, whole[None]), whole
 
 
+def first_column(whole) -> int:
+    """The column with which a turn begins, 0 or -1: the angle grows from there on. `whole` is the way round of its columns."""
+    return 0 if whole[-1] > whole[0] else -1
+
+
 def nearest_places(points, corners) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The place on each four-cornered piece of a surface that is nearest to its point: the distance, and how far down and across, -0.5 to 0.5."""
     a, b, c, d = np.moveaxis(corners, -2, 0)
@@ -105,20 +110,20 @@ class Turns:
     `seam` is 1 where the papyrus winds outwards as the angle grows, and -1 where it winds inwards. Every point of the surfaces is
     kept with its x, y, z, way round and place. The way round is the angle about the axis and goes on from turn to turn. The place
     says how far out along the papyrus a point lies: on turn 7 it grows from 7 to 8. A four-cornered piece of a surface is known by
-    its first corner and by how many points further the corner below that one is. With `every`, only every so many-th row and
-    column is kept, and the last ones, which takes less memory.
+    its first corner, by how many points further the corner below that one is, and by its turn. With `every`, only every so many-th
+    row and column is kept, and the last ones, which takes less memory.
     """
 
     def __init__(self, folder: str, axis, scale: float, heights, every: int = 1):
         self.axis, self._every = axis, every
         whole = os.path.exists(os.path.join(folder, "x.tif"))
         points, pieces, middle, before, self._wide = [], [], [], 0, 0.0
-        for grid in (self._read_strip if whole else self._read_turns)(folder, scale, heights):
+        for grid, number in (self._read_strip if whole else self._read_turns)(folder, scale, heights):
             seen, columns = np.isfinite(grid[..., 0]), grid.shape[1]
             row, column = np.nonzero(seen[:-1, :-1] & seen[:-1, 1:] & seen[1:, :-1] & seen[1:, 1:])
             points.append(grid.reshape(-1, grid.shape[2]).astype(np.float32))
-            pieces.append(np.stack([row * columns + column, np.full(len(row), columns)]).astype(np.int32))
-            corners = self._corners(points[-1][:, :3], *pieces[-1])
+            pieces.append(np.stack([row * columns + column, np.full(len(row), columns), number[row, column]]).astype(np.int32))
+            corners = self._corners(points[-1][:, :3], *pieces[-1][:2])
             middle.append(corners.mean(-2))
             pieces[-1][0] += before
             before += len(points[-1])
@@ -142,7 +147,8 @@ class Turns:
         far = from_axis(points, self.axis)[1]
         seen = np.isfinite(far).any(0)
         self.seam = 1 if np.polyfit(whole[seen], np.nanmedian(far[:, seen], 0), 1)[0] > 0 else -1
-        return [np.dstack([points, way, self.seam * way - (self.seam * whole).min()])]
+        place = self.seam * way - (self.seam * whole).min()
+        return [(np.dstack([points, way, place]), np.floor(place))]
 
     def _read_turns(self, folder: str, scale: float, heights):
         paths = sorted(glob.glob(os.path.join(folder, "t[0-9]*")))
@@ -159,30 +165,34 @@ class Turns:
         if not found:
             raise ValueError(f"{folder} holds no surface at the heights that are asked.")
         numbers = sorted(found)
-        # a turn begins at the end from which the angle grows; the one that follows it there is the next or the last one
-        begins = {t: (0, -1) if found[t][2][-1] > found[t][2][0] else (-1, 0) for t in numbers}
+        begins = {t: first_column(found[t][2]) for t in numbers}  # the turn that follows at the other end is the next or the last one
         gaps = {1: [], -1: []}
         for t in numbers:
             for s, seen in gaps.items():
                 if t + s in found:
-                    a, b = found[t][0][:, begins[t][1]], found[t + s][0][:, begins[t + s][0]]
+                    a, b = found[t][0][:, -1 - begins[t]], found[t + s][0][:, begins[t + s]]
                     if len(a) == len(b):
                         seen.append(np.linalg.norm(a - b, axis=1))
         self.seam = min(gaps, key=lambda s: np.nanmedian(np.concatenate(gaps[s])))
         start = None
         for t in numbers:
             points, way, whole = found.pop(t)
-            here = whole[begins[t][0]]
+            here = whole[begins[t]]
             start = here if start is None else nearest_whole(here, start)
-            yield np.dstack([points, way - here + start + self.seam * t, t + (self.seam < 0) + self.seam * (way - here)])
+            yield np.dstack([points, way - here + start + self.seam * t, t + (self.seam < 0) + self.seam * (way - here)]), np.full(way.shape, t)
+
+    def place(self, points, number: int) -> np.ndarray:
+        """The place of every point of turn `number`, of which `points` is the whole surface."""
+        way, whole = way_round(points, self.axis)
+        return number + (self.seam < 0) + self.seam * (way - whole[first_column(whole)])
 
     def at(self, points, near: float) -> np.ndarray:
         """The way round by the turn nearest to every point, NaN where none lies within `near` voxels."""
         return self.look_up(points, near)[0]
 
     def look_up(self, points, near: float) -> np.ndarray:
-        """The way round and the place by the turn nearest to every point, and how far away that turn lies: 3 x points, NaN where none is near."""
-        out, reach = np.full((3, len(points)), np.nan), near + self._wide
+        """The way round and the place by the turn nearest to every point, how far away that turn lies, and its number: 4 x points, NaN where none is near."""
+        out, reach = np.full((4, len(points)), np.nan), near + self._wide
         here = self._pieces_near(points, reach)
         if not len(here):
             return out
@@ -190,13 +200,15 @@ class Turns:
         for k in range(0, len(points), MANY):
             asked = points[k : k + MANY]
             far, piece = tree.query(asked, k=8, distance_upper_bound=reach)
-            found = self._corners(self._points, *self._pieces[:, here[np.where(np.isfinite(far), piece, 0)]]).astype(float)
+            first, below, turn = self._pieces[:, here[np.where(np.isfinite(far), piece, 0)]]
+            found = self._corners(self._points, first, below).astype(float)
             off, u, v = nearest_places(asked[:, None], found[..., :3])
             off[~np.isfinite(far)] = np.inf
             best = (np.arange(len(asked)), off.argmin(1))
             u, v = u[best] + 0.5, v[best] + 0.5
             (a, b, c, d), off = np.moveaxis(found[best][..., 3:], 0, -1), off[best]
-            out[:, k : k + MANY] = np.where(off <= near, [*((1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d)), off], np.nan)
+            way, place = (1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d)
+            out[:, k : k + MANY] = np.where(off <= near, [way, place, off, turn[best]], np.nan)
         return out
 
     def _pieces_near(self, points, reach: float) -> np.ndarray:

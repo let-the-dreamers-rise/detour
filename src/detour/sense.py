@@ -5,20 +5,14 @@ In a crushed roll few sheets can be followed that far, and wherever two of them 
 pieces are joined into sheets surest first, and never two that more surely lie on each other.
 """
 
-import gzip
-import json
-import re
-import zlib
-
 import numba
 import numpy as np
 
-from .volume import download, web_address
+from .catalog import FLAGS
 
 CLEAR = 0.8  # share of what was followed once round that must lie on the same side
 SEEN = 1e-3  # and the share of all neighbours that this must be
 FAR = 8  # ways round that are told apart when two pieces must not be one sheet
-FLAGS = ("z_direction_is_top_to_bottom", "left_handed_coordinates")
 
 
 @numba.njit(cache=True)
@@ -134,26 +128,8 @@ def sense(back: float, on: float, every: float) -> tuple[int, float]:
     return (1 if on > back else -1), share
 
 
-def catalog_flags(scan: str) -> dict:
-    """The two properties of a scan that settle the direction, from the catalog of the bucket it lies in; without those it leaves open.
-
-    The catalog is the file metadata.json at the top of the team's open data, and a scan is …/<scroll>/volumes/<scan>-….zarr there.
-    """
-    found = re.fullmatch(r"(https?://[^/]+)/([^/]+)/volumes/(\d{14})[^/]*", (web_address(scan) or "").rstrip("/"))
-    raw = download(f"{found[1]}/metadata.json") if found else None
-    if raw is None:
-        return {}
-    try:
-        catalog = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
-        about = catalog["samples"][found[2]]["volumes"][found[3]]["properties"]
-        flags = {name: about.get(name) for name in FLAGS}
-    except (AttributeError, EOFError, KeyError, OSError, TypeError, ValueError, zlib.error):
-        return {}
-    return {name: flag for name, flag in flags.items() if isinstance(flag, bool)}
-
-
 def catalog_sense(flags: dict) -> int:
-    """The direction by the team's rule that every scroll shows the same spiral from its top: outwards where the two flags are equal. 0 without both."""
+    """The direction by the team's rule that every scroll shows the same spiral from its top: outwards where the two `FLAGS` are equal. 0 without both."""
     if len(flags) < len(FLAGS):
         return 0
     return 1 if flags[FLAGS[0]] == flags[FLAGS[1]] else -1

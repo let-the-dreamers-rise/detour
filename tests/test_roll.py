@@ -17,7 +17,7 @@ from small_roll import (
     write_scroll,
 )
 
-from detour import roll, sense, slabs
+from detour import roll, sense, slabs, turns
 from detour.barcode import PLACES, place
 from detour.lines import UNIT
 from detour.rays import RAYS
@@ -76,6 +76,8 @@ def test_the_area_is_that_of_the_papyrus(counted):
         assert high > 1.3
         # the last two columns may lie before the end of the turn, and two more are ragged at the end of the strip
         assert (length - 4 * step) * high < row["area_cm2"] * 1.005 < length * high * 1.01
+        with open(f"{out}/turns/t{row['turn']:03.0f}/meta.json") as f:
+            assert json.load(f)["area_cm2"] == pytest.approx(row["area_cm2"], abs=1e-3)
 
 
 def test_the_other_heights_confirm_every_turn_but_the_last(counted):
@@ -243,6 +245,37 @@ def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, 
     assert "another heights" in capsys.readouterr().err
 
 
+def test_a_run_stopped_in_the_long_count_goes_on_from_there(counted, tmp_path, monkeypatch, capsys):
+    _, args, out = counted
+    put, new = roll.Work.put, f"{tmp_path}/out"
+
+    def stop(work, name, **arrays):
+        put(work, name, **arrays)
+        if name == "begun":
+            raise KeyboardInterrupt
+
+    def spoil(work):
+        """Every tenth patch starts a turn too far out, so that the count of all slabs has something to do."""
+        rng = np.random.default_rng(0)
+        for k in range(3):
+            changed(f"{work}/alone_{k:02d}.npz", turn=lambda v: v + (rng.random(len(v)) < 0.1).astype(v.dtype), flow=np.zeros_like)
+
+    monkeypatch.setattr(roll, "AGAIN", 0)
+    monkeypatch.setattr(turns, "_go_on", lambda *v, go_on=turns._go_on: go_on(*v[:-1], 1))  # tells as often as it can
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(roll.Work, "put", stop)
+        again(counted, tmp_path, monkeypatch, spoil, ("turns*", "sheets*"))
+    assert os.path.exists(f"{new}/work/begun.npz")
+    capsys.readouterr()
+    assert roll.main([new if v == out else v for v in args]) == 0
+    said = capsys.readouterr().err
+    assert "going on where this count was stopped" in said
+    left = [float(v) for v in re.findall(r"all slabs: (.*)% of the disagreement left", said)]
+    assert left == sorted(left, reverse=True) and 0 < left[0] < 100
+    assert not os.path.exists(f"{new}/work/begun.npz")
+    assert table(new) == table(out)
+
+
 def test_the_way_the_papyrus_winds_is_seen_on_the_sheets(counted):
     winds, _, out = counted
     with open(f"{out}/roll.json") as f:
@@ -262,7 +295,7 @@ def decided(counted, folder, monkeypatch, capsys, flags, seen, *more):
         shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns("winding*", "seam*"))
     elif os.path.exists(f"{new}/work/winding.npz"):
         os.remove(f"{new}/work/winding.npz")
-    monkeypatch.setattr(roll, "catalog_flags", lambda scan: flags)
+    monkeypatch.setattr(roll, "winding_flags", lambda scan: flags)
     monkeypatch.setattr(slabs.Slab, "winding", lambda slab: np.array(seen, float))
     capsys.readouterr()
     failed, said = roll.main([*(new if v == out else v for v in args), *more]), capsys.readouterr().err

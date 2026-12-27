@@ -25,9 +25,10 @@ from .barcode import (
     renumbered,
 )
 from .between import BEYOND, Judge, brightness
+from .catalog import FLAGS, winding_flags
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
-from .sense import FLAGS, catalog_flags, catalog_sense, runs_down, sense
+from .sense import catalog_sense, runs_down, sense
 from .sheets import Course, clean_sheets, cut_jumps, piece_shares, sheet_lines
 from .slabs import (
     FINE,
@@ -51,6 +52,7 @@ CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs mus
 OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
+AGAIN = 300  # seconds after which a long count says again how far it is
 FILLED = 2**15  # what a radius on disk is raised by where the map shows nothing and the sheet was filled in
 
 
@@ -73,13 +75,18 @@ class Work:
     def path(self, name: str) -> str:
         return os.path.join(self.folder, name)
 
+    def put(self, name: str, **arrays):
+        """Keeps arrays under this name. The file appears once it is complete."""
+        path = self.path(f"{name}.npz")
+        with open(path + ".part", "wb") as f:
+            np.savez(f, **arrays)
+        os.replace(path + ".part", path)
+
     def keep(self, name: str, make) -> str:
-        """The file that holds the arrays of this name. Where there is none yet, `make` returns them; it appears once it is complete."""
+        """The file that holds the arrays of this name, which `make` returns where there is none yet."""
         path = self.path(f"{name}.npz")
         if not os.path.exists(path):
-            with open(path + ".part", "wb") as f:
-                np.savez(f, **make())
-            os.replace(path + ".part", path)
+            self.put(name, **make())
         return path
 
     def get(self, name: str, make=None) -> dict:
@@ -152,7 +159,7 @@ class Count:
         """
 
         def look():
-            flags = catalog_flags(self.scroll.scan.volume.path)
+            flags = winding_flags(self.scroll.scan.volume.path)
             said = np.array([flags.get(name, -1) for name in FLAGS], int)  # -1 is what it leaves open
             return {"flags": said, "seen": np.sum([self.slab(k).winding() for k in self.full], 0)}
 
@@ -180,7 +187,7 @@ class Count:
         if before != self.seam:
             raise ValueError(
                 f"{self.work.folder} holds a count of papyrus that winds {ways[before]}. Choose another output folder, "
-                "or delete seam.npz, alone_*.npz, strip.npz and turns.npz there; what was read can stay."
+                "or delete seam.npz, alone_*.npz, strip.npz, begun.npz and turns.npz there; what was read can stay."
             )
         top, left_handed = FLAGS
         if not told and left_handed in flags:
@@ -193,12 +200,26 @@ class Count:
         out |= {top: flags.get(top), "top_from": None if not flags else "catalog" if told else "winds"}
         return out | {"flags": flags}
 
+    def _watch(self, what: str, name: str | None = None):
+        """For a long count to call: every few minutes it says how far the count is, and keeps that under `name` if there is one."""
+        last = time.monotonic()
+
+        def watch(turn, flow, left):
+            nonlocal last
+            if time.monotonic() - last >= AGAIN:
+                if name:
+                    self.work.put(name, turn=turn, flow=flow)
+                self.say(f"{what}: {left:.1%} of the disagreement left")
+                last = time.monotonic()
+
+        return watch
+
     def alone(self, k: int) -> dict:
         """The turns of one slab by its own evidence, and what the strip looks like then."""
 
         def make():
             slab = self.slab(k)
-            turn, flow = slab.count(self.seam, self.workers)
+            turn, flow = slab.count(self.seam, self.workers, self._watch(f"slab {k + 1}"))
             self.say(f"slab {k + 1}: {turn.max() + 1} turns by its own evidence")
             return {"turn": turn.astype(np.int16), "flow": flow, "codes": slab.codes(turn, self.seam)}
 
@@ -220,6 +241,20 @@ class Count:
     def _border(self, k: int):
         """Links between slab k and the one on top of it."""
         return self.work.get(f"border_{k:02d}", lambda: dict(zip("abw", across_border(self.slab(k).ring, self.slab(k + 1).ring, self.rays))))
+
+    def _go_on(self, wishes: Wishes, start: np.ndarray) -> np.ndarray:
+        """The cheapest turns for all patches, counted from a first guess or from where a run was stopped in the middle of this."""
+        begun, flow = self.work.path("begun.npz"), None
+        if os.path.exists(begun):
+            with np.load(begun) as f:
+                turn, carried = f["turn"], f["flow"]
+            if (len(turn), len(carried)) == (len(start), len(wishes)):
+                start, flow = turn, carried
+                self.say("going on where this count was stopped")
+        turn = wishes.number(len(start), start, flow, self._watch("all slabs", "begun"))
+        if os.path.exists(begun):
+            os.remove(begun)
+        return turn
 
     def together(self) -> dict:
         """The turns of all slabs in one count: by the evidence of each, the links over their borders and what the others say.
@@ -251,7 +286,7 @@ class Count:
                 gather(k)
             start = np.concatenate(start)
             self.say(f"counting all slabs together: {len(start) - 1:,} patches")
-            turn = wishes.number(len(start), start)
+            turn = self._go_on(wishes, start)
             turn -= turn[np.concatenate(inner)].min()
             return {f"turn_{k}": np.where(at < 0, 0, turn[at]).astype(np.int16) for k, at in piece.items()}
 
@@ -353,10 +388,11 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
             continue
         layers = np.dstack([points, turn >= FILLED, np.broadcast_to(np.arange(RAYS + 1), turn.shape)])[::-seam, ::-seam]
         even = even_columns(layers, SPACE)
-        area = surface_area(even[::2, ::2, :3]) * (UNIT * 1e-4) ** 2  # between closer points, their unevenness would count as area
+        size = surface_area(even[..., :3], 2)
+        area = size * (UNIT * 1e-4) ** 2
         if area < SMALL:
             continue
-        surface(even, f"turns/t{t:03d}", SPACE, turn=t)
+        surface(even, f"turns/t{t:03d}", SPACE, turn=t, area=size * pace**2)
         seen = np.where(even[..., 3:4] > 0, np.nan, even[..., :3])
         numbered[f"t{t:03d}"] = numbered_points(seen, even[..., 4], t, seam, scroll.axis) * [pace, pace, pace, 1]
         if wide_enough(layers[::OVERVIEW]):
