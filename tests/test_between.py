@@ -2,7 +2,16 @@
 
 import numpy as np
 import pytest
-from small_roll import APART, CORE, EDGE, PITCH, TURNS, write_scroll
+from small_roll import (
+    APART,
+    CORE,
+    EDGE,
+    PITCH,
+    TURNS,
+    radius,
+    round_the_core,
+    write_scroll,
+)
 
 from detour.barcode import Likeness
 from detour.between import BEYOND, NAMES, Judge, Pairs, brightness
@@ -14,7 +23,7 @@ MISSING, TWICE = (6, 0.30, 0.33), (3, 0.60, 0.63)
 
 
 def read(names, *parts):
-    """Slabs that hold these parts of the rows, the brightness found in them, and the rays."""
+    """Slabs that hold these parts of the rows, the brightness found in them, the rays, and the scroll."""
     scroll = open_scroll(names[0], names[2], names[4])
     heights = slab_heights(scroll, 100, 612)[0]
     rays, light = straight_rays(scroll.axis, heights[0], heights[-1], 400.0 + BEYOND + KNOT), []
@@ -23,12 +32,12 @@ def read(names, *parts):
         light.append(brightness(scroll.scan, rays, lines))
         return light[-1]
 
-    return *(Slab.read(scroll, rays, heights[part], Judge(), Likeness.load().names, shown, 2) for part in parts), light, rays
+    return *(Slab.read(scroll, rays, heights[part], Judge(), Likeness.load().names, shown, 2) for part in parts), light, rays, scroll
 
 
 @pytest.fixture(scope="module")
 def slabs(tmp_path_factory):
-    """Two slabs, one on top of the other, the brightness found in them, and the rays."""
+    """Two slabs, one on top of the other, the brightness found in them, the rays, and the scroll."""
     return read(write_scroll(str(tmp_path_factory.mktemp("scroll")), "in", MISSING, TWICE), slice(32), slice(32, None))
 
 
@@ -45,6 +54,25 @@ def test_the_brightness_of_air_and_papyrus_is_found(slabs):
     for air, papyrus in slabs[2]:
         assert air == pytest.approx(48, abs=3)
         assert papyrus == pytest.approx(112, abs=9)
+
+
+class Pressed:
+    """The scan of the small roll as if its sheets lay so close together that no gap between them is as dark as air."""
+
+    def __init__(self, scan):
+        self.scan, self.size, self.half, self.shape = scan, scan.size, scan.half, scan.shape
+
+    def read(self, box, planes):
+        image = self.scan.read(box, planes=planes)
+        y, x = np.mgrid[tuple(slice(*side) for side in box[1:])]
+        r, a = round_the_core(x, y, planes[0])
+        return np.where((r > radius(0, a, "in")) & (r < radius(TURNS, a, "in")), np.maximum(image, 70 + image % 16), image)
+
+
+def test_air_is_found_where_none_shows_between_the_sheets(slabs):
+    air, papyrus = brightness(Pressed(slabs[4].scan), slabs[3], slabs[0].ring.lines)
+    assert air == pytest.approx(48, abs=3)
+    assert papyrus == pytest.approx(112, abs=9)
 
 
 def test_the_readings_show_missed_and_doubled_sheets(slabs):
@@ -106,7 +134,7 @@ def test_lines_far_from_the_core_keep_their_place(slabs):
 
 
 def test_the_border_between_two_slabs_links_the_same_turns(slabs):
-    low, high, _, rays = slabs
+    low, high, _, rays, _ = slabs
     a, b, weight = across_border(low.ring, high.ring, rays)
     t = [np.zeros(s.ring.patches, int) for s in (low, high)]
     for s, v in zip((low, high), t):

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "detour-tracer"
 version = "0.1.0"
-description = "Trace papyrus sheets through a scroll scan by routing around the places where two sheets touch"
+description = "Count the turns of a rolled papyrus scroll in its CT scan and write it as one numbered strip, without hand marks or a graphics card"
 requires-python = ">=3.10"
 license = "MIT"
 readme = "README.md"

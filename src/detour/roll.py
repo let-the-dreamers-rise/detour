@@ -124,7 +124,8 @@ class Count:
         def read(k):
             slab = Slab.read(scroll, self.rays, self.heights[k], self.judge, self.likeness.names, light, self.workers)
             self.say(
-                f"slab {k + 1} of {n}: " + (f"{len(slab.ring.lines.radius):,} lines in {slab.ring.patches:,} patches" if slab else "nothing there")
+                f"slab {k + 1} of {n}: "
+                + (f"{len(slab.ring.lines.radius):,} lines in {np.count_nonzero(slab.sizes()):,} patches" if slab else "nothing there")
             )
             return slab.arrays() if slab else {"empty": True}
 
@@ -198,7 +199,7 @@ class Count:
         def make():
             strip, borders = self.compare(), {k: self._border(k) for k in self.full if k + 1 in self.full}
             first, wishes, inner, start = {}, [], [], [np.zeros(1, int)]
-            many = 1  # piece 0 stands for turn 0 of the strip
+            many, held = 1, 0  # piece 0 stands for turn 0 of the strip; some patches hold no line
 
             def wish(a, b, d, up, down, flow=0):
                 kinds = ("i4", "i4", "i4", "f4", "f4", "i4")
@@ -218,7 +219,8 @@ class Count:
                 start.append(turn)
                 first[k] = many
                 many += slab.ring.patches
-            self.say(f"counting all slabs together: {many - 1:,} patches")
+                held += np.count_nonzero(slab.sizes())
+            self.say(f"counting all slabs together: {held:,} patches")
             *wishes, flow = (np.concatenate(v) for v in zip(*wishes))
             turn = number(many, *wishes, np.concatenate(start), flow, SCALE)
             turn -= turn[np.concatenate(inner)].min()

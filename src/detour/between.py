@@ -2,8 +2,9 @@
 
 One turn further out there is one more sheet. Where the map misses a sheet there are two, and where it shows one sheet twice
 there is none. The scan is read along every ray. The readings of all rays that cross the same two patches are averaged, what
-lies around the two patches is added, and boosted trees turn this into odds. The trees learned from the first public layers of
-PHerc. 0139: between two of them that can be trusted, the turns must add up to the difference of the layers' numbers.
+lies around the two patches is added, and boosted trees turn this into odds. The trees learned from sheets whose turns are
+known, the first public layers of PHerc. 0139 and one hand-verified sheet of PHerc. Paris 4 that goes round 48 times: between
+two of them that can be trusted, the turns must add up to the difference of their numbers.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ from importlib import resources
 
 import numba
 import numpy as np
+from scipy import ndimage
 
 from .lines import Ring
 from .rays import KNOT, RAYS, Rays
@@ -67,7 +69,10 @@ def _nearest(scan, heights):
 
 
 def brightness(scan, rays: Rays, lines, planes: int = 2) -> tuple[float, float]:
-    """Brightness of air and of papyrus: the most common dark value beside the lines, and the middle value on them."""
+    """Brightness of air and of papyrus: the darkest value that is common beside the lines, and the middle value on them.
+
+    Where sheets lie close together, what the scan shows between them is mostly brighter than air, so that the most common value is not it.
+    """
     beside, on, start = np.zeros(65536, np.int64), [], lines.start
     for i in np.linspace(0, len(lines.heights) - 1, planes + 2)[1:-1].astype(int):
         z, ray = float(lines.heights[i]), np.repeat(np.arange(RAYS), lines.count[i])
@@ -87,8 +92,10 @@ def brightness(scan, rays: Rays, lines, planes: int = 2) -> tuple[float, float]:
     if len(on) < 100:
         raise ValueError("The scan shows nothing where the lines are. Check that map and scan belong together.")
     papyrus = float(np.median(on))
-    smooth = np.convolve(beside[: int(papyrus) + 1], np.ones(max(int(papyrus) // 20, 1)), "same")
-    return float(np.argmax(smooth[: max(int(papyrus * 0.8), 1)])), papyrus
+    wide = max(int(papyrus) // 20, 1)
+    common = np.convolve(beside[: int(papyrus) + 1], np.ones(wide), "same")[: max(int(papyrus * 0.8), 1)]
+    peak = (common == ndimage.maximum_filter1d(common, 4 * wide + 1)) & (common >= common.max() / 10)
+    return float(np.argmax(peak)), papyrus
 
 
 def pairs_of(ring: Ring):
