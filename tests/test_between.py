@@ -1,5 +1,7 @@
 """What lies between two lines, on a small artificial scroll whose map misses one sheet at one place and shows one twice at another."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from small_roll import (
@@ -20,6 +22,7 @@ from detour.rays import KNOT, straight_rays
 from detour.slabs import Slab, open_scroll, slab_heights
 
 MISSING, TWICE = (6, 0.30, 0.33), (3, 0.60, 0.63)
+JUDGES = sorted((Path(__file__).parents[1] / "judges").glob("*.npz"))
 
 
 def read(names, *parts):
@@ -94,10 +97,12 @@ def test_the_readings_show_missed_and_doubled_sheets(slabs):
     assert air[0] < 1.5 and air[1] > 4
 
 
-def test_the_count_is_right_where_the_map_is_not(slabs):
-    slab = slabs[0]
+@pytest.mark.parametrize("path", [None, *JUDGES], ids=lambda path: path.stem if path else "shipped")
+def test_the_count_is_right_where_the_map_is_not(slabs, path):
+    slab, judge = slabs[0], Judge(path)
     _, turn, _ = true_turns(slab)
-    found = slab.count(-1, 2)[0][slab.ring.patch]
+    priced = Slab(slab.ring, slab.pairs, *judge.costs(slab.pairs, judge.odds(slab.pairs, slab.ring)))
+    found = priced.count(-1, 2)[0][slab.ring.patch]
     inside = (turn >= 0) & (turn < TURNS) & (slab.ring.patch >= 0)
     assert inside.mean() > 0.99
     assert len(np.unique((found - turn)[inside])) == 1
