@@ -77,6 +77,16 @@ def test_papyrus_whose_map_breaks_up_still_belongs_to_the_roll():
     assert np.hypot(*warm) < 100  # half of the way to where the sound two thirds alone would have it
 
 
+def test_a_roll_that_is_broken_open_keeps_its_axis():
+    """In a quarter of this roll the sheets run straight from its core to the outside, like the pages of an open book."""
+    y, x = np.mgrid[-240:240, -240:240]
+    r, way = np.hypot(y, x), np.abs(np.arctan2(y, x))
+    paper = np.where(way < np.pi / 4, y % 5 < 2, r % 5 < 2) & (r > 12) & (r < 200)
+    section = Section.of(np.uint8(255 * paper)[None], 0.0, 0.0, 16.0, umbilicus.PIXELS)
+    warm = np.unravel_index(np.argmax(umbilicus.warmth(section, umbilicus.roll(section))), [n // 4 + 1 for n in y.shape])
+    assert np.hypot(*(np.array(warm) * 4 - 240)) < 10  # if heat could leave along the pages, it would be 160 off
+
+
 def test_what_is_wrong_is_named(found, tmp_path, capsys):
     _, names, _ = found
     empty = tmp_path / "20260101000000-surface-1-surface-L0-th0.5.zarr" / "0"

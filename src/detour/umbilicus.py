@@ -29,6 +29,7 @@ SURE = 0.5  # where at least this share of the most ordered sheet lies there is 
 DENSE = 0.6  # and everywhere else with at least this share of the sheet that such places hold
 ORDER = 0.28  # sheets in a piece of packing run all ways: less than this share of them is ordered
 GAP = 107.0  # units; gaps in the roll up to twice as wide are closed
+RIM = 107.0  # units, a millimetre from the outside inwards: here no heat runs along the sheets, or a roll that is broken open cools its core
 WHOLE = 0.3  # a cross-section with less of the roll than this share of the usual area belongs to its frayed ends
 WARM = 0.99  # the axis runs through places at least this warm, as a share of the warmest one in the cross-section
 COOLER = 5e-4  # to be cooler by this share weighs as much
@@ -70,7 +71,8 @@ def warmth(section: Section, inside: np.ndarray) -> np.ndarray:
     cold = np.ones([n + 1 for n in inside.shape], bool)
     cold[1:-1, 1:-1] = False
     cold.ravel()[corners[:, ~inside.ravel()]] = True
-    flow = np.where(inside.ravel(), _flow(section.ty, section.tx, LEAK + section.clear**2, LEAK), 0.0)
+    deep = ndi.binary_erosion(inside, _disc(RIM / section.size))
+    flow = np.where(inside.ravel(), _flow(section.ty, section.tx, LEAK + deep * section.clear**2, LEAK), 0.0)
     heating = np.bincount(corners.ravel(), np.tile(inside.ravel() / 4, 4), cold.size)
     heat = np.nan_to_num(_balance(flow, corners, cold, np.zeros(cold.shape))(heating))
     return heat / heat.max()
