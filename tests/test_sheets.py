@@ -11,20 +11,20 @@ from detour.sheets import (
     widen,
 )
 
-TURNS, PITCH = 7, 12.0
+TURNS, PITCH, UP = 7, 12.0, 0.4  # UP: how much further out a turn lies on the next row
 HEIGHTS = np.arange(0, 192, 8)
 ANGLE = np.arange(RAYS) * 2 * np.pi / RAYS
 
 
 def turn_radius(t, angle=ANGLE, z=HEIGHTS[:, None]):
     """Turn t of a roll that winds inwards as the angle grows: at the end of the last ray it goes on as turn t - 1 at ray 0."""
-    return 80 + PITCH * (t - angle / (2 * np.pi)) + 3 * np.sin(2 * angle) + 0.05 * z
+    return 80 + PITCH * (t - angle / (2 * np.pi)) + 3 * np.sin(2 * angle) + UP / 8 * z
 
 
 def as_lines(sheets, turns=None, ahead=None):
     """Lines, their turn numbers and where they should go on, from a stack of sheets that give a line wherever they are not NaN.
 
-    `ahead` holds two more stacks: where the sheets should lie on the next ray and on the next row, if not as far out as here.
+    `ahead` holds two more stacks: where the sheets should lie on the next ray and on the next row, if not about as in the even roll.
     """
     turns = np.arange(len(sheets)) if turns is None else np.asarray(turns)
     s = np.stack(sheets).reshape(len(sheets), -1)
@@ -35,7 +35,7 @@ def as_lines(sheets, turns=None, ahead=None):
         return np.take_along_axis(np.reshape(v, s.shape), order, 0).T[k]
 
     lines = Lines(k.sum(1).reshape(len(HEIGHTS), RAYS).astype(np.uint8), flat(s).astype(np.float32), HEIGHTS.astype(float))
-    return lines, turns[order].T[k], np.stack([flat(v) for v in ((s, s) if ahead is None else ahead)]).astype(np.float32)
+    return lines, turns[order].T[k], np.stack([flat(v) for v in ((s, s + UP) if ahead is None else ahead)]).astype(np.float32)
 
 
 @pytest.fixture()
@@ -63,25 +63,52 @@ def test_pieces_are_measured_across_holes_and_the_ends_of_turns(roll):
     assert pieces(sheet) == pytest.approx([share, 1 - share], rel=1e-4)
 
 
-def test_small_holes_are_filled_and_large_ones_stay(roll):
+def test_holes_are_filled_unless_they_are_large(roll):
     small, large = roll[3].copy(), roll[5].copy()
-    small[10:14, 700:760] = np.nan  # 4 rows high
-    small[:, 1000:1008] = np.nan  # 8 rays wide
-    large[4:20, 300:400] = np.nan
+    small[2:22, 700:1000] = np.nan  # 20 rows high
+    small[:, 1100:1170] = np.nan  # 70 rays wide
+    large[:, 300:400] = np.nan
     roll[3], roll[5] = small, large
     sheet, seen = clean_sheets(*as_lines(roll))
-    for i, j in [(slice(10, 14), slice(700, 760)), (slice(None), slice(1000, 1008))]:
+    for i, j in [(slice(2, 22), slice(700, 1000)), (slice(None), slice(1100, 1170))]:
         assert np.abs(sheet[3, i, j] - turn_radius(3)[i, j]).max() < 0.2 and not seen[3, i, j].any()
-    assert np.isnan(sheet[5, 4:20, 300:400]).all()
-    assert np.isfinite(sheet[5, :, 290:300]).all() and np.isfinite(sheet[5, :4]).all()
+    assert np.isnan(sheet[5, :, 300:400]).all()
+    assert np.isfinite(sheet[5, :, 290:300]).all() and np.isfinite(sheet[5, :, 400:410]).all()
 
 
-def test_a_hole_over_the_end_of_a_turn_is_filled_from_the_turn_it_goes_on_as(roll):
+@pytest.mark.parametrize("seam", [-1, 1])
+def test_a_hole_over_the_end_of_a_turn_is_filled_from_the_turn_it_goes_on_as(roll, seam):
     roll[4], roll[3] = roll[4].copy(), roll[3].copy()
-    roll[4][:, -4:], roll[3][:, :4] = np.nan, np.nan
+    roll[4][:, -30:], roll[3][:, :30] = np.nan, np.nan
+    sheet, seen = (v[..., ::-seam] for v in clean_sheets(*as_lines([r[:, ::-seam] for r in roll]), seam=seam))
+    assert np.abs(sheet[4, :, -30:] - turn_radius(4)[:, -30:]).max() < 0.2 and not seen[4, :, -30:].any()
+    assert np.abs(sheet[3, :, :30] - turn_radius(3)[:, :30]).max() < 0.2
+
+
+def test_a_filled_hole_bends_as_the_sheet_does_on_all_its_sides(roll):
+    """Here the sheet is a saddle, so its rows alone and its columns alone both lead astray."""
+    i, j = np.arange(len(HEIGHTS))[:, None] - 12, np.arange(RAYS) - 700
+    roll[3] = roll[3] + 0.03 * (np.clip(j, -12, 12) ** 2 - i**2) * np.clip(1 - (np.abs(j) - 12) / 60, 0, 1)
+    whole = roll[3].copy()
+    roll[3][3:21, 690:711] = np.nan
     sheet, seen = clean_sheets(*as_lines(roll))
-    assert np.abs(sheet[4, :, -4:] - turn_radius(4)[:, -4:]).max() < 0.2 and not seen[4, :, -4:].any()
-    assert np.abs(sheet[3, :, :4] - turn_radius(3)[:, :4]).max() < 0.2
+    assert not seen[3, 3:21, 690:711].any()
+    assert np.abs(sheet[3] - whole).max() < 0.1
+
+
+def test_filled_points_keep_clear_of_the_turns_that_were_seen(roll):
+    """Turn 4 dips to where turn 3 would lie if its hole were bridged straight. Then turn 2 rises too, and there is no room between them."""
+    bump = np.exp(-(((np.arange(RAYS) - 700) / 15) ** 2))
+    roll[4] = roll[4] - 11 * bump
+    roll[3] = roll[3].copy()
+    roll[3][:, 670:730] = np.nan
+    sheet, seen = clean_sheets(*as_lines(roll))
+    assert seen[4].all() and seen[2].all() and np.isfinite(sheet[3]).all()
+    assert (sheet[4] - sheet[3]).min() > 1.99 and (sheet[3] - sheet[2]).min() > 1.99
+    roll[2] = roll[2] + 10 * bump
+    sheet, seen = clean_sheets(*as_lines(roll))
+    assert seen[4].all() and seen[2].all()
+    assert np.isnan(sheet[3, :, 698:703]).all() and np.isfinite(sheet[3, :, 670:680]).all()
 
 
 def test_a_sheet_that_changes_layers_is_cut_there(roll):
@@ -92,6 +119,16 @@ def test_a_sheet_that_changes_layers_is_cut_there(roll):
     assert np.isfinite(sheet[1:, :, 780:795]).all() and np.isfinite(sheet[1:, :, 805:820]).all()
     found = pieces(sheet)
     assert len(found) >= TURNS and found[0] < 1.6 / TURNS  # no piece is longer than the longest turn
+
+
+@pytest.mark.parametrize("step, gap, cut", [(5, PITCH, False), (7, PITCH, True), (5, 9, True)])
+def test_a_crack_is_cut_only_where_it_reaches_half_the_way_to_the_next_turn(roll, step, gap, cut):
+    after = np.arange(RAYS) - 800
+    roll[3] = roll[3] + step * (after >= 0) * np.clip(1 - after / 400, 0, 1)
+    roll[4] = roll[4] - (PITCH - gap) * np.exp(-((after / 60) ** 2))
+    sheet, _ = clean_sheets(*as_lines(roll))
+    assert np.isnan(sheet[3, :, 799:801]).all() if cut else np.isfinite(sheet[3]).all()
+    assert np.isfinite(np.delete(sheet, 3, 0)).all()
 
 
 def uneven_roll():

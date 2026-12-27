@@ -50,6 +50,7 @@ CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs mus
 OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
+FILLED = 2**15  # what a radius on disk is raised by where the map shows nothing and the sheet was filled in
 
 
 class Work:
@@ -108,7 +109,7 @@ class Count:
             else:
                 rays = draw_rays(self.scroll.map, self.scroll.axis, low, high, far, self.workers)
                 self.say(f"rays drawn in {len(rays.heights)} cross-sections")
-            if rays.length * FINE >= 2**16:
+            if rays.length * FINE >= FILLED:
                 raise ValueError(f"The map reaches {far * UNIT / 1000:.0f} mm from the axis. Check the axis and the size of the voxels.")
             return {"heights": rays.heights, "way": rays.way}
 
@@ -257,14 +258,20 @@ class Count:
         return slabs, shares
 
     def sheets(self, turns: dict) -> np.ndarray:
-        """Radius of every turn at every row and ray in steps of 1 / `FINE` of a unit, 0 where nothing is kept; stays on disk."""
+        """Radius of every turn at every row and ray in steps of 1 / `FINE` of a unit, 0 where nothing is kept; stays on disk.
+
+        A point that was filled in rather than seen has `FILLED` added to it.
+        """
         first = np.r_[0, np.cumsum([len(z) for z in self.heights])]
         shape = (1 + max(int(v.max()) for v in turns.values()), int(first[-1]), RAYS)
         out = np.lib.format.open_memmap(self.work.path("sheets.npy"), "w+", np.uint16, shape)
         for k in self.full:
             ring, turn = self.slab(k).ring, turns[f"turn_{k}"].astype(np.int32)
-            sheet, _ = clean_sheets(ring.lines, np.where(ring.patch >= 0, turn[ring.patch], -1), expected(ring.lines, self.rays), shape[0], self.seam)
-            out[:, first[k] : first[k + 1]] = np.where(np.isfinite(sheet), np.round(sheet * FINE), 0)
+            turn = np.where(ring.patch >= 0, turn[ring.patch], -1)
+            sheet, seen = clean_sheets(ring.lines, turn, expected(ring.lines, self.rays), shape[0], self.seam)
+            kept, part = np.isfinite(sheet), out[:, first[k] : first[k + 1]]
+            part[:] = np.where(kept, np.round(sheet * FINE), 0)
+            part[kept & ~seen] += FILLED
             self.say(f"slab {k + 1}: sheets laid out")
         for row in first[1:-1]:
             near = slice(max(row - 8, 0), row + 8)
@@ -275,16 +282,17 @@ class Count:
         return out
 
 
-def as_radius(stored) -> np.ndarray:
-    """Radii in units, NaN where nothing is kept."""
-    return np.where(stored > 0, stored / np.float32(FINE), np.float32(np.nan))
+def as_radius(stored, only_seen: bool = False) -> np.ndarray:
+    """Radii in units, NaN where nothing is kept, or `only_seen` where nothing was seen."""
+    kept = (0 < stored) & (stored < FILLED) if only_seen else stored > 0
+    return np.where(kept, (stored % FILLED) / np.float32(FINE), np.float32(np.nan))
 
 
-def turn_points(radius, beside, heights, rays: Rays) -> np.ndarray:
-    """Points of a turn, rows x rays x xyz. `beside`, the first ray of the turn that it goes on as, is one more column."""
-    r, z = np.c_[radius, beside], np.asarray(heights, float)[:, None]
-    points = rays.place(z, np.arange(RAYS + 1) % RAYS, r)
-    return np.dstack([points[..., ::-1], np.where(np.isfinite(r), z, np.nan)])
+def turn_points(radius, heights, rays: Rays) -> np.ndarray:
+    """Points of a turn, rows x rays x xyz. The last column of `radius` is the first ray once more, for the turn that it goes on as."""
+    z = np.asarray(heights, float)[:, None]
+    points = rays.place(z, np.arange(RAYS + 1) % RAYS, radius)
+    return np.dstack([points[..., ::-1], np.where(np.isfinite(radius), z, np.nan)])
 
 
 def wide_enough(points) -> bool:
@@ -297,41 +305,46 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
 
     `slabs` holds the heights of each slab, and `shares` how much of each turn is confirmed there. A turn's confirmed area is
     the part of it in slabs where at least `CONFIRMED` of its places are, and None where there was no other slab to ask.
+    The surfaces hold points that were filled in and mark them; the turn numbers are only those of points that were seen.
     The strip runs from the outside of the roll on the left to its core on the right. Where the papyrus winds outwards, the
     scroll lay upside down in the scanner, and both sides are turned round.
     """
     turns, pace, um, heights = len(stored), scroll.pace, UNIT / scroll.pace, np.concatenate(slabs)
     slab, asked = np.repeat(np.arange(len(slabs)), [len(z) for z in slabs]), bool(np.isfinite(shares).any())
-    none, rows, strip, numbered = np.full((1, *stored.shape[1:]), np.nan, np.float32), [], [], {}
+    none, rows, strip, numbered = np.zeros(len(heights), stored.dtype), [], [], {}
 
-    def surface(points, name, step, **more):
-        write_surface(points * pace, os.path.join(args.out, name), step * pace, "detour-roll", args.map, scroll.finer, um, packed="zlib", **more)
+    def surface(layers, name, step, **more):
+        folder, points, filled = os.path.join(args.out, name), layers[..., :3] * pace, layers[..., 3] > 0
+        write_surface(points, folder, step * pace, "detour-roll", args.map, scroll.finer, um, packed="zlib", filled=filled, **more)
 
     for t in reversed(range(turns)):
-        near = np.concatenate([as_radius(stored[q : q + 1]) if 0 <= q < turns else none for q in (t - 1, t, t + 1)])
-        points = turn_points(near[1], near[1 + seam][:, 0], heights, rays)[::-seam, ::-seam]
+        turn = np.c_[stored[t], stored[t + seam, :, 0] if 0 <= t + seam < turns else none]
+        points = turn_points(as_radius(turn), heights, rays)
         if not wide_enough(points):
             continue
-        even = even_columns(np.dstack([points, np.broadcast_to(np.arange(RAYS + 1)[::-seam], points.shape[:2])]), SPACE)
-        even, ray = even[..., :3], even[..., 3]
-        area = surface_area(even[::2, ::2]) * (UNIT * 1e-4) ** 2  # between closer points, their unevenness would count as area
+        layers = np.dstack([points, turn >= FILLED, np.broadcast_to(np.arange(RAYS + 1), turn.shape)])[::-seam, ::-seam]
+        even = even_columns(layers, SPACE)
+        area = surface_area(even[::2, ::2, :3]) * (UNIT * 1e-4) ** 2  # between closer points, their unevenness would count as area
         if area < SMALL:
             continue
         surface(even, f"turns/t{t:03d}", SPACE, turn=t)
-        numbered[f"t{t:03d}"] = numbered_points(even, ray, t, seam, scroll.axis) * [pace, pace, pace, 1]
-        if wide_enough(points[::OVERVIEW]):
-            strip.append(even_columns(points[::OVERVIEW], OVERVIEW * SPACE, crop=False).astype(np.float32))
-        kept = np.isfinite(near[1])
+        seen = np.where(even[..., 3:4] > 0, np.nan, even[..., :3])
+        numbered[f"t{t:03d}"] = numbered_points(seen, even[..., 4], t, seam, scroll.axis) * [pace, pace, pace, 1]
+        if wide_enough(layers[::OVERVIEW]):
+            strip.append(even_columns(layers[::OVERVIEW, :, :4], OVERVIEW * SPACE, crop=False).astype(np.float32))
+        radius = as_radius(stored[t])
+        kept = np.isfinite(radius)
         sure = np.average(shares[slab, t] >= CONFIRMED, weights=kept.sum(1))
-        row = {"turn": t, "area_cm2": area, "covered": float(kept.mean()), "radius_mm": float(np.nanmedian(near[1])) * UNIT / 1000}
+        row = {"turn": t, "area_cm2": area, "filled_cm2": float((stored[t] >= FILLED).sum() / kept.sum() * area)}
+        row |= {"covered": float(kept.mean()), "radius_mm": float(np.nanmedian(radius)) * UNIT / 1000}
         rows.append(row | {"confirmed_cm2": float(sure * area) if asked else None})
     if not rows:
         raise ValueError(f"No turn holds {SMALL} square centimetres of sheet.")
     surface(np.concatenate(strip, 1), "strip", OVERVIEW * SPACE)
-    radius, rows_kept = as_radius(stored[:, ::EVERY]), heights[::EVERY]
     write_numbers(os.path.join(args.out, "abs_winding.json"), numbered, args.map, scroll.finer)
-    write_windings(os.path.join(args.out, "windings"), radius, rows_kept, rays, scale=pace / 2 ** fit_level(pace), every=(1, EVERY))
-    write_fit_inputs(args.out, scroll, args.map, seam, radius[:, :, ::EVERY], rows_kept, rays, np.arange(0, RAYS, EVERY))
+    seen, rows_kept = as_radius(stored[:, ::EVERY], only_seen=True), heights[::EVERY]
+    write_windings(os.path.join(args.out, "windings"), seen, rows_kept, rays, scale=pace / 2 ** fit_level(pace), every=(1, EVERY))
+    write_fit_inputs(args.out, scroll, args.map, seam, as_radius(stored[:, ::EVERY, ::EVERY]), rows_kept, rays, np.arange(0, RAYS, EVERY))
     with open(os.path.join(args.out, "turns.csv"), "w", newline="") as f:
         table = csv.DictWriter(f, list(rows[0]))
         table.writeheader()
@@ -367,11 +380,11 @@ def run(args) -> dict:
     stored = count.sheets(turns)
     rows = write_roll(args, scroll, count.rays, slabs, stored, count.seam, shares)
     say(f"{len(rows)} turns written")
-    area = sum(r["area_cm2"] for r in rows)
+    area, filled = (sum(r[k] for r in rows) for k in ("area_cm2", "filled_cm2"))
     pieces = piece_shares((as_radius(stored[:, i]) for i in range(len(heights))), count.seam)
     out = inputs | {"winds": "in" if count.seam < 0 else "out", "turns": len(rows), "area_cm2": area}
     sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
-    out |= {"area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
+    out |= {"area_cm2_filled": filled, "area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
     out |= {"slabs": report}
     with open(os.path.join(args.out, "roll.json"), "w") as f:
         json.dump(out, f, indent=2)
@@ -399,6 +412,7 @@ def main(argv=None) -> int:
         return 1
     sure = out["area_cm2_confirmed"]
     print(f"{args.out}: {out['turns']} turns, {out['area_cm2']:.0f} cm2 of papyrus in one numbered strip", end="")
+    print(f", {out['area_cm2_filled']:.0f} cm2 of it filled in where the map shows none", end="")
     print("" if sure is None else f", {sure:.0f} cm2 of it with a turn that other heights confirm", end="")
     print(f". Largest piece without a gap: {out['area_cm2_of_largest_piece']:.0f} cm2")
     return 0

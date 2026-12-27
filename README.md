@@ -6,7 +6,8 @@ DETOUR counts the turns of a rolled scroll. From a CT scan, a surface prediction
 
 *PHerc. 0125, one of the sealed scrolls of the 2027 Grand Prize, pressed flat. DETOUR numbered 85 turns in 18.5 mm of its height, 797 cm² of papyrus, in about 25 minutes on four CPU cores. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet. The next section shows how DETOUR does where people can.*
 
-- **Over ten turns, 97.6% of its turn numbers are right** on a hand-checked sheet of PHerc. Paris 4. The official winding model, which was trained on this scroll, gets 85.8%.
+- **Over ten turns, 97.5% of its turn numbers are right** on a hand-checked sheet of PHerc. Paris 4. The official winding model, which was trained on this scroll, gets 85.8%.
+- **Its surfaces put 95.6% of that sheet on the right turn,** with no hand marks and no graphics card. The two official spiral fits, which had both, reach 96.8% and 99.3%, and run through air five times as often.
 - **All 37 published layers of PHerc. 0139** get the right number.
 - **It runs on four CPU cores:** 8 to 25 minutes for one to two centimetres of a scroll.
 - **The official import and spiral fitter take its files as they are.** They give the fitter what it lacks for a new scroll.
@@ -34,12 +35,12 @@ PHerc. Paris 4 also has a sheet of 48 turns that people checked by hand. Two cro
 
 | Turns between the two | 1 | 2 | 3 | 5 | 10 | 15 |
 |---|---|---|---|---|---|---|
-| **DETOUR** | **99.4%** | **98.6%** | **98.3%** | **98.0%** | **97.6%** | **97.1%** |
+| **DETOUR** | **99.3%** | **98.5%** | **98.2%** | **97.9%** | **97.5%** | **96.9%** |
 | official winding model | 98.5% | 96.2% | 94.7% | 92.1% | 85.8% | 78.1% |
 
 The official model was trained on this scroll. Making its numbers took 11 hours on seven graphics cards for 96 mm of the scroll; DETOUR's took 8 minutes on four CPU cores for 9.5 mm.
 
-In this table each tool answers at its own crossings. The official ones are a little denser (1.67 against 1.37 million in the tested 9.4 mm), and they include hard places where DETOUR leaves a gap. Asked at the official crossings, DETOUR answers about 84% of the pairs. Of those it has 95.9% right one turn apart and 90.3% ten turns apart, where the official model has 98.3% and 85.5%. So from one turn to the next the official model is the better one, and over a distance DETOUR loses fewer turns.
+In this table each tool answers at its own crossings. The official ones are a little denser (1.67 against 1.33 million in the tested 9.4 mm), and they include hard places where DETOUR leaves a gap. Asked at the official crossings, DETOUR answers about 87% of the pairs. Of those it has 96.7% right one turn apart and 91.3% ten turns apart, where the official model has 98.3% and 85.5%. So from one turn to the next the official model is the better one, and over a distance DETOUR loses fewer turns.
 
 ### Surfaces, against the official spiral fits
 
@@ -50,12 +51,12 @@ A spiral fit is one smooth surface through the whole scroll, and it fills gaps o
 | marks set by hand | none | yes | yes |
 | was given this sheet as input | no | yes | most likely |
 | graphics card | none | RTX 5090 | yes |
-| **points on the right turn** | **92.0%** | **99.3%** | **96.8%** |
-| the same, within 280 µm | 95.3% | 99.8% | 98.8% |
-| surface on papyrus | 840 cm² | 861 cm² | 822 cm² |
-| **surface in air**, inside the scan's mask | **1.8%** | 17.6% | 15.0% |
+| **points on the right turn** | **95.6%** | **99.3%** | **96.8%** |
+| the same, within 280 µm | 97.7% | 99.8% | 98.8% |
+| **surface on papyrus** | **989 cm²** | 861 cm² | 822 cm² |
+| **surface in air**, inside the scan's mask | **3.1%** | 17.6% | 15.0% |
 
-The fits win on the right turn, and they should: the one of September was given this very sheet and hand marks all over the scroll. DETOUR gets to 92% with neither, covers as much papyrus, and hardly leaves it.
+The fits win on the right turn, and they should: the one of September was given this very sheet and hand marks all over the scroll. DETOUR comes within a few points of them with neither, covers more papyrus, and hardly leaves it.
 
 ![The hand-checked sheet on a cross-section of PHerc. Paris 4: the scan, DETOUR, and the two official fits](docs/comparison.jpg)
 
@@ -63,7 +64,7 @@ The fits win on the right turn, and they should: the one of September was given 
 
 ![Eight millimetres of the sharp folds at the same height, every turn in its own colour](docs/folds.jpg)
 
-*Sharp folds at the same height. The fits run on smoothly, partly through air. DETOUR follows the papyrus and leaves a gap where the sheets are broken.*
+*Sharp folds at the same height. Dotted: holes in the surface prediction that DETOUR filled. The fits run on smoothly, partly through air. DETOUR follows the papyrus and leaves a gap where the sheets are broken over a longer way.*
 
 ### PHerc. 0139, where 37 layers are published
 
@@ -111,9 +112,9 @@ This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU
 
 | In the output folder | What it holds |
 |---|---|
-| `turns/t000`, `t001`, … | one surface for every turn, from the inside out (tifxyz, opens in VC3D) |
+| `turns/t000`, `t001`, … | one surface for every turn, from the inside out (tifxyz, opens in VC3D). `filled.tif` marks the points where the prediction shows nothing and DETOUR filled a hole |
 | `strip/` | the whole scroll as one surface, outermost turn on the left |
-| `turns.csv` | area, covered share and radius of every turn, and the area whose number other heights confirm |
+| `turns.csv` | area, filled area, covered share and radius of every turn, and the area whose number other heights confirm |
 | `roll.json` | what was read, the areas, the largest piece without a gap, and how well the count of every slab fits the evidence |
 | `windings/`, `abs_winding.json`, `outer_shell/`, `umbilicus.json`, `spiral-inputs.json`, `spiral-settings.json` | what the [spiral fitter](#start-the-official-spiral-fitter-on-a-new-scroll) asks for |
 
@@ -255,7 +256,7 @@ For PHerc. 0139 add `--judge judges/without_pherc0139.npz` to the command [above
 
 ## Limits
 
-- All commands can only follow what the surface prediction shows. Large holes in the prediction stay holes, and a sheet that the prediction misses for a long way costs `detour-roll` a turn there.
+- All commands can only follow what the surface prediction shows. `detour-roll` fills holes up to about 3 mm high or an eighteenth of a turn wide, by letting the sheet settle between its neighbours. On the hand-checked sheet 73% of the filled points lie within 56 µm of the right place and 92% within 140 µm, against 97% and 99% of the seen ones. Every filled point is marked and gets no turn number. Larger holes stay holes, and a sheet that the prediction misses for a long way costs `detour-roll` a turn there.
 - `detour-roll` needs the scroll's axis as an input. The axis may lie anywhere inside the innermost turn.
 - The barcode compares heights with each other. If all heights make the same mistake at the same place, it confirms the mistake.
 - The ends of a scroll, where the sheets break up, and its charred outermost turns come out in small pieces.

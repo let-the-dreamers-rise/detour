@@ -74,18 +74,21 @@ def surface_area(p) -> float:
 
 
 def write_surface(
-    points, folder: str, spacing: float, made_by: str, prediction: str, coords: float, voxel_um=None, area=None, packed=None, **more
+    points, folder: str, spacing: float, made_by: str, prediction: str, coords: float, voxel_um=None, area=None, packed=None, filled=None, **more
 ) -> dict:
     """Write x.tif, y.tif, z.tif and meta.json for points (rows x columns x xyz) that lie `spacing` apart; NaN marks no surface.
 
     `coords` is how many times finer the points are than the prediction, `packed` the compression of the images, and `more`
-    goes into meta.json as it is. Returns what meta.json holds.
+    goes into meta.json as it is. Where `filled` is given, filled.tif is white at the points that it marks and black elsewhere:
+    those that were put in where nothing was seen. Returns what meta.json holds.
     """
     ok = np.isfinite(points).all(-1)
     stored = np.where(ok[..., None], points, -1).astype("f4")
     os.makedirs(folder, exist_ok=True)
     for k, name in enumerate("xyz"):
         tifffile.imwrite(os.path.join(folder, f"{name}.tif"), stored[..., k], compression=packed)
+    if filled is not None:
+        tifffile.imwrite(os.path.join(folder, "filled.tif"), (255 * (filled & ok)).astype("u1"), compression=packed)
     meta = {
         "format": "tifxyz",
         "type": "seg",

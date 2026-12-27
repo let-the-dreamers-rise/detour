@@ -20,6 +20,7 @@ from small_roll import (
 from detour import roll, slabs
 from detour.barcode import PLACES, place
 from detour.lines import UNIT
+from detour.rays import RAYS
 
 
 @pytest.fixture(scope="module", params=["in", "out"])
@@ -114,6 +115,51 @@ def first_turn(out):
 
 def confirmed_shares(rows, first):
     return {int(r["turn"]) - first: r["confirmed_cm2"] / r["area_cm2"] for r in rows}
+
+
+def test_filled_points_are_marked_and_get_no_turn_numbers(counted, tmp_path, monkeypatch):
+    """In the slab in the middle the map shows nothing of one turn between two rays, where numbered points would lie."""
+    _, _, out = counted
+    name, holed, z = f"t{first_turn(out) + 4:03d}", (330, 390), []
+
+    def hole(work):
+        with np.load(f"{work}/turns.npz") as f, np.load(f"{work}/slab_01.npz") as g:
+            turn, patch, count = f["turn_1"], g["patch"], g["count"]
+            z.extend(g["heights"][[0, -1]] / 2)
+        ray = np.repeat(np.arange(count.size) % RAYS, count.ravel())
+        gone = (np.where(patch >= 0, turn[patch], -1) == int(name[1:])) & (holed[0] <= ray) & (ray < holed[1])
+        changed(f"{work}/slab_01.npz", patch=lambda v: np.where(gone, -1, v))
+
+    def in_the_hole(points, wider):
+        a = seen_from_the_axis(points)[1] * RAYS  # rays bend, so this is the number of the ray to within 6
+        return (holed[0] - wider < a) & (a < holed[1] + wider) & (z[0] - wider < points[..., 2]) & (points[..., 2] < z[1] + wider)
+
+    rows = again(counted, tmp_path, monkeypatch, hole, ("sheets*",))
+    new = tmp_path / "out"
+    for row in rows:
+        folder = new / f"turns/t{row['turn']:03.0f}"
+        filled, points = tifffile.imread(folder / "filled.tif") > 0, surface(folder)
+        assert filled.shape == points.shape[:2]
+        if folder.name == name:
+            assert in_the_hole(points[filled], 6).all() and filled[in_the_hole(points, -6)].all()
+            assert row["filled_cm2"] == pytest.approx(row["area_cm2"] * 60 / RAYS / 3, rel=0.2)
+        elif row is not rows[0]:
+            assert not filled.any() and row["filled_cm2"] == 0
+    with open(new / "roll.json") as f:
+        assert json.load(f)["area_cm2_filled"] == pytest.approx(sum(row["filled_cm2"] for row in rows), abs=0.02)
+    assert (tifffile.imread(new / "strip/filled.tif") > 0).any()
+    with open(new / "abs_winding.json") as f:
+        marks = next(m for m in json.load(f)["collections"].values() if m["name"] == name)["points"].values()
+    assert len(marks) > 20 and not in_the_hole(np.array([m["p"] for m in marks]), -6).any()
+    met = []
+    for shard in sorted((new / "windings").glob("rows_*")):
+        at, step, first, t, level = (
+            np.load(shard / f"{k}.npy") for k in ("ray_origin_zyx", "ray_step_zyx", "crossing_offsets", "crossing_t", "crossing_level")
+        )
+        ray = np.repeat(np.arange(len(at)), np.diff(first))
+        met.append((at[ray] + step[ray] * t[:, None])[level == int(name[1:])])
+    met = np.concatenate(met)[:, ::-1]
+    assert len(met) > 0.9 * 3 * 16 * (RAYS / 4) * 23 / 24 and not in_the_hole(met, -6).any()
 
 
 def test_a_slab_that_counts_wrong_is_not_confirmed(counted, tmp_path, monkeypatch):
