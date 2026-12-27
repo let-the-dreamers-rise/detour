@@ -54,6 +54,43 @@ This traces every sheet that crosses one ray of PHerc. MAN B, in under a minute 
 | `--no-grow` | stays in one window around the seed |
 | `--keep-refused` | also writes sheets that failed the self-check |
 
+## Count the turns of a whole scroll
+
+A scroll is one long sheet, so what a traced piece still lacks is the number of its turn. `detour-roll` gives every line of a surface map its turn, all lines at once, and writes the scroll as one numbered strip:
+
+```bash
+S=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139
+detour-roll $S/representations/predictions/surfaces/20260102150214-surface-20260203205514-surface-recto-2um-ps192-L0-th0.5.zarr \
+    --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr \
+    --axis $S/representations/umbilicus/20260102150214-umbilicus-20260826112529.json \
+    --z0 11900 --z1 19600 -o strip
+```
+
+It needs a surface map, the scan it was made from and the scroll's axis. All three are public for this scroll and need no marks by hand. The command works in four steps:
+
+1. **Lines.** 1,440 rays leave the axis at every height. Each place where a ray meets the map is a line, and lines that touch from ray to ray and from height to height are grouped into small patches.
+2. **Judge.** Between two neighbouring lines lies one turn, or none (a split sheet), or two (a sheet that the map missed). A small model reads the gap, the weight of the papyrus and what lies around the place, and gives each answer its odds.
+3. **Count.** One exact optimisation finds the turns of all patches that fit those odds and break the fewest links. No line is numbered before the others, so a mistake at one place cannot run on through the scroll.
+4. **Barcode.** Each place along the strip has its own amount of papyrus and its own brightness over the whole height of the scroll. A scroll is counted in slabs of 19 mm. Where a slab has lost a turn, its barcode no longer lines up with that of the other slabs, and the slab is counted again with that hint.
+
+| In the output folder | What it holds |
+|---|---|
+| `turns/t000`, `t001`, … | one surface for every turn, from the inside out (tifxyz, opens in VC3D) |
+| `strip/` | the whole scroll as one surface, outermost turn on the left |
+| `windings/` | the turn numbers as input for the official spiral fitter (`input_use_winding_inference`) |
+| `turns.csv` | area, covered share and radius of every turn, and the share of its places where the other slabs confirm its number |
+| `roll.json` | what was read, the total area, and how well each slab agrees with the others |
+
+Turn 0 is the innermost one that was found, so the numbers differ from another count of the same scroll by a constant. A run that was stopped goes on where it was. `--z0` and `--z1` pick the heights, `--winds in` or `out` sets which way the papyrus winds if the command cannot tell, `--voxel-um` is for scans whose name does not hold the voxel size, and `--workers` sets the threads.
+
+## Lay turns flat for the ink models
+
+```bash
+detour-layers strip/turns/t058 strip/turns/t059 --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o flat
+```
+
+This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one.
+
 ## Join blocks
 
 A large region is traced block by block. Write each block to its own folder, let neighbouring blocks overlap by about 100 voxels, and join them:

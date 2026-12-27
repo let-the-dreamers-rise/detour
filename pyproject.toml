@@ -18,6 +18,7 @@ test = ["pytest"]
 detour = "detour.cli:main"
 detour-join = "detour.join:main"
 detour-roll = "detour.roll:main"
+detour-layers = "detour.layers:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

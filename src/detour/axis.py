@@ -5,6 +5,8 @@ import json
 import numpy as np
 from scipy import ndimage as ndi
 
+from .volume import download, web_address
+
 FLAT_DISTANCE = 1500.0  # distance of the virtual centre where the sheets are close to flat
 MAX_DISTANCE = 3000.0
 
@@ -22,9 +24,16 @@ class Axis:
 
 
 def load_axis(path: str, divide: float = 1.0) -> Axis:
-    """An umbilicus JSON file with `control_points` of x, y, z; `divide` maps them into prediction voxels."""
-    with open(path) as f:
-        points = json.load(f)["control_points"]
+    """An umbilicus JSON file, here or on the web, with `control_points` of x, y, z; `divide` maps them into prediction voxels."""
+    address = web_address(path)
+    if address is None:
+        with open(path) as f:
+            points = json.load(f)["control_points"]
+    else:
+        raw = download(address)
+        if raw is None:
+            raise FileNotFoundError(f"There is no axis at {address}.")
+        points = json.loads(raw)["control_points"]
     x, y, z = (np.array([p[k] for p in points], float) / divide for k in "xyz")
     return Axis(z, x, y, path)
 

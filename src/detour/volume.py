@@ -19,15 +19,38 @@ KEEP_BYTES = 512 * 2**20  # downloaded chunks kept in memory, since neighbouring
 REPORT_SECONDS = 15  # how often a long download says how far it is
 
 
+def web_address(path: str) -> str | None:
+    """The https:// address of a path on the web or of the form s3://bucket/key; None for a path on this computer."""
+    if path.startswith("s3://"):
+        bucket, _, key = path[5:].partition("/")
+        return f"https://{bucket}.s3.amazonaws.com/{key}"
+    return path if path.startswith(("http://", "https://")) else None
+
+
+def download(address: str) -> bytes | None:
+    """What lies at an address, or None where there is nothing. Tries five times before it gives up."""
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(address, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                return None
+            if attempt == 4:
+                raise
+        except (OSError, http.client.HTTPException) as e:
+            if attempt == 4:
+                raise ConnectionError(f"Could not download {address} after 5 tries: {e}") from e
+        time.sleep(2**attempt)
+    return None
+
+
 class Prediction:
     """A surface prediction pyramid. Boxes are given and returned in level-0 voxels, z y x."""
 
     def __init__(self, path: str, threads: int = 16):
-        if path.startswith("s3://"):
-            bucket, _, key = path[5:].partition("/")
-            path = f"https://{bucket}.s3.amazonaws.com/{key}"
-        self.path = path.rstrip("/")
-        self.remote = self.path.startswith(("http://", "https://"))
+        self.remote = web_address(path) is not None
+        self.path = (web_address(path) or path).rstrip("/")
         self.threads = threads
         self._meta = {}
         self._kept = collections.OrderedDict()
@@ -44,20 +67,7 @@ class Prediction:
                 return None
             with open(file, "rb") as f:
                 return f.read()
-        for attempt in range(5):
-            try:
-                with urllib.request.urlopen(f"{self.path}/{key}", timeout=60) as r:
-                    return r.read()
-            except urllib.error.HTTPError as e:
-                if e.code in (403, 404):
-                    return None
-                if attempt == 4:
-                    raise
-            except (OSError, http.client.HTTPException) as e:
-                if attempt == 4:
-                    raise ConnectionError(f"Could not download {self.path}/{key} after 5 tries: {e}") from e
-            time.sleep(2**attempt)
-        return None
+        return download(f"{self.path}/{key}")
 
     def _chunk(self, key: str) -> bytes | None:
         """Like `_get`, but downloads a chunk only once while it is among the last `KEEP_BYTES` used."""
@@ -86,8 +96,7 @@ class Prediction:
             raw = self._get(f"{level}/.zarray")
             if raw is None:
                 raise FileNotFoundError(
-                    f"{self.path} has no level {level} (.zarray not found). "
-                    "DETOUR reads OME-Zarr version 2 surface predictions with levels 0 and 1."
+                    f"{self.path} has no level {level} (.zarray not found). DETOUR reads OME-Zarr version 2 surface predictions with levels 0 and 1."
                 )
             self._meta[level] = json.loads(raw)
         return self._meta[level]

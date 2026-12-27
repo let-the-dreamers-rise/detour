@@ -13,7 +13,7 @@ from scipy.ndimage import map_coordinates
 from scipy.sparse.csgraph import dijkstra
 
 from detour import Prediction, join, trace, tracer
-from detour.axis import Axis, fit_axis
+from detour.axis import Axis, fit_axis, load_axis
 from detour.cli import main
 from detour.links import link_risk
 from detour.scan import sample
@@ -141,6 +141,22 @@ def test_a_dropped_download_is_tried_again_and_a_missing_chunk_is_empty(zarr, mo
     box = ((0, 100), (0, 200), (0, 200))
     np.testing.assert_array_equal(Prediction("https://store").read(0, box), Prediction(zarr).read(0, box))
     assert max(calls.values()) == 2
+
+
+def test_an_axis_can_come_from_the_web(tmp_path, monkeypatch):
+    file = tmp_path / "axis.json"
+    file.write_text(json.dumps({"control_points": [{"x": 40, "y": 80, "z": 0}, {"x": 60, "y": 80, "z": 100}]}))
+
+    def urlopen(url, timeout):
+        if url != "https://bucket.s3.amazonaws.com/some/axis.json":
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    for path in (str(file), "s3://bucket/some/axis.json", "https://bucket.s3.amazonaws.com/some/axis.json"):
+        np.testing.assert_allclose(load_axis(path, 2.0).at(25.0), [[25.0, 40.0]])
+    with pytest.raises(FileNotFoundError, match="no axis at https://bucket.s3.amazonaws.com/other.json"):
+        load_axis("s3://bucket/other.json")
 
 
 def test_each_chunk_is_downloaded_once_and_only_where_the_sheet_runs(zarr, monkeypatch, capsys):

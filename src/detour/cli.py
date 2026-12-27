@@ -23,7 +23,7 @@ def _parser():
     p.add_argument("--size", nargs=3, type=int, default=(512, 1024, 1024), metavar=("Z", "Y", "X"), help="box around the seeds (default 512 1024 1024)")
     p.add_argument("--box", nargs=6, type=int, metavar=("Z0", "Z1", "Y0", "Y1", "X0", "X1"), help="box to trace in, instead of --size")
     p.add_argument("--scan", help="the CT scan the prediction was made from; leaves out surfaces that only follow the scan's mask and writes flat.tif")
-    p.add_argument("--axis", help="umbilicus JSON with control_points; without it the centre is fitted to the sheets")
+    p.add_argument("--axis", help="umbilicus JSON with control_points, a file or an address; without it the centre is fitted to the sheets")
     p.add_argument("--coords", type=float, default=1.0, help="seeds, axis and output are this many times finer than the prediction, e.g. 4")
     p.add_argument("--voxel-um", type=float, help="voxel size of the output coordinates in micrometres, to report cm2")
     p.add_argument("--margin", type=float, default=MARGIN, help="how clearly a sheet must win a point; lower keeps less and is safer")
