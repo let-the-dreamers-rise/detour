@@ -13,7 +13,7 @@ from .rays import Rays
 FORMAT = "winding_inference_crossings"
 VERSION = 1
 SHARD = 128  # rows of the grid in one shard
-STRAIGHT = 0.5  # how far a straight piece may pass from the points it stands for, in the unit of the rays
+STRAIGHT = 3.0  # how far a straight piece may pass from the points it stands for, in the unit of the rays; two sheets lie about 20 apart
 SCHEDULE = ("fingerprint", "elapsed_seconds", "export_workers", "rays_per_task")  # fields the fingerprint leaves out
 
 

@@ -98,7 +98,7 @@ class Turns:
         if os.path.exists(os.path.join(folder, "x.tif")):
             points = surface(folder, scale, heights)
             if not np.isfinite(points).any():
-                raise ValueError("The turns do not reach the heights of what is known.")
+                raise ValueError(f"{folder} holds no surface at the heights that are asked.")
             way, whole = way_round(points, axis)
             far = from_axis(points, axis)[1]
             seen = np.isfinite(far).any(0)
@@ -116,7 +116,7 @@ class Turns:
             if np.isfinite(points).any():
                 found[number] = (points, *way_round(points, axis))
         if not found:
-            raise ValueError("The turns do not reach the heights of what is known.")
+            raise ValueError(f"{folder} holds no surface at the heights that are asked.")
         numbers = sorted(found)
         # a turn begins at the end from which the angle grows; the one that follows it there is the next or the last one
         begins = {t: (0, -1) if found[t][2][-1] > found[t][2][0] else (-1, 0) for t in numbers}
@@ -137,6 +137,10 @@ class Turns:
 
     def at(self, points, near: float) -> np.ndarray:
         """The way round by the turn nearest to every point, NaN where none lies within `near` voxels."""
+        return self.nearest(points, near)[0]
+
+    def nearest(self, points, near: float) -> tuple[np.ndarray, np.ndarray]:
+        """The same, and how far away that turn lies."""
         low, high = points.min(0) - near, points.max(0) + near
         pieces = []
         for p, way in self.parts:
@@ -145,9 +149,9 @@ class Turns:
             middle = corners[..., :3].mean(1)
             pieces.append(corners[((middle > low - 50) & (middle < high + 50)).all(-1) & np.isfinite(corners).all((1, 2))])
         corners = np.concatenate(pieces)
-        out = np.full(len(points), np.nan)
+        out = np.full((2, len(points)), np.nan)
         if not len(corners):
-            return out
+            return out[0], out[1]
         middle = corners[..., :3].mean(1)
         reach = near + np.linalg.norm(corners[..., :3] - middle[:, None], axis=-1).max()
         tree = cKDTree(middle, balanced_tree=False, compact_nodes=False)
@@ -160,8 +164,8 @@ class Turns:
             best = (np.arange(len(asked)), off.argmin(1))
             u, v = u[best] + 0.5, v[best] + 0.5
             (a, b, c, d), off = found[best][..., 3].T, off[best]
-            out[k : k + MANY] = np.where(off <= near, (1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d), np.nan)
-        return out
+            out[:, k : k + MANY] = np.where(off <= near, [(1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d), off], np.nan)
+        return out[0], out[1]
 
 
 def score_sheet(turns: Turns, points, near: float) -> dict:

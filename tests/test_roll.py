@@ -7,7 +7,15 @@ import shutil
 import numpy as np
 import pytest
 import tifffile
-from small_roll import PITCH, TURNS, axis_at, radius, round_the_core, write_scroll
+from small_roll import (
+    PITCH,
+    SHAPE,
+    TURNS,
+    axis_at,
+    radius,
+    round_the_core,
+    write_scroll,
+)
 
 from detour import roll, slabs
 from detour.barcode import PLACES, place
@@ -52,7 +60,7 @@ def test_every_turn_lies_on_its_own_papyrus(counted):
     for name in folders:
         r, a = seen_from_the_axis(surface(f"{out}/turns/{name}"))
         off = r - radius(int(name[1:]) - first, a, winds)
-        near_the_seam = (a < 0.01) | (a > 0.99)  # rounding can put a point on the other side of the seam, one turn off
+        near_the_seam = np.minimum(a, 1 - a) < 0.015  # turns begin and end at a ray, and that bends a little
         assert np.nanmax(np.abs(off[~near_the_seam])) < 2.5
         assert np.isfinite(r).mean() > 0.97
 
@@ -146,6 +154,23 @@ def test_the_strip_reads_from_the_outside_to_the_core(counted):
     assert np.nanmean(onwards > 0 if winds == "in" else onwards < 0) > 0.98
     assert np.nanmedian(np.diff(z, axis=0)) * (1 if winds == "in" else -1) > 0
     assert np.nanmax(np.abs(np.diff(r))) < PITCH / 2  # no jump where one turn goes on as the next
+
+
+def test_the_spiral_fitter_gets_all_that_it_asks_for(counted):
+    winds, _, out = counted
+    with open(f"{out}/spiral-inputs.json") as f:
+        given = json.load(f)
+    facts, first = given["scroll"], first_turn(out)
+    assert given["volume_uuid"] == "20260101000000" and facts["base_shape_zyx"] == list(SHAPE)
+    assert facts["spiral_outward_sense"] == {"in": "ACW", "out": "CW"}[winds] and facts["num_windings"] == first + TURNS
+    assert os.path.exists(f"{out}/{given['winding_inference']}/manifest.json")
+    with open(f"{out}/{given['umbilicus']['path']}") as f:
+        axis = np.array([[p[k] for k in "xyz"] for p in json.load(f)["control_points"]])
+    assert np.allclose(axis[:, :2], np.c_[axis_at(axis[:, 2])])
+    r, a = seen_from_the_axis(surface(f"{out}/outer_shell"))
+    off = r - radius(TURNS - 1, a, winds)
+    assert np.nanmax(np.abs(off[(a > 0.02) & (a < 0.98)])) < 2.5
+    assert np.isfinite(r).mean() > 0.97
 
 
 def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, capsys):

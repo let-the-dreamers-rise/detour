@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import sys
 
 import numpy as np
 import pytest
@@ -9,10 +10,16 @@ from small_roll import TURNS, axis_at, radius
 
 from detour.axis import load_axis
 
-spec = importlib.util.spec_from_file_location("known_turns", os.path.join(os.path.dirname(__file__), "..", "benchmarks", "known_turns.py"))
-known_turns = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(known_turns)
 
+def load(name):
+    """One of the programs in `benchmarks`, which are run as they are and belong to no package."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), "..", "benchmarks", f"{name}.py"))
+    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+known_turns = load("known_turns")
 HEIGHTS = np.arange(10, 201, 10.0)
 AWAY = 1.0  # how far the known papyrus lies from the turns, in voxels. The turns are 9 voxels apart
 

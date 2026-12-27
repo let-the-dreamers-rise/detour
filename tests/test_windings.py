@@ -60,7 +60,7 @@ def test_every_point_keeps_its_place_and_its_turn(tmp_path, scale):
 
 
 def test_a_bent_ray_is_written_as_straight_pieces(tmp_path):
-    r, zs, rays = spiral(bent=0.05)
+    r, zs, rays = spiral(bent=0.3)
     write_windings(str(tmp_path / "w"), r, zs, rays, every=(1, 1))
     saved, points, turns = read(tmp_path / "w")
     met = np.isfinite(r).sum(0)

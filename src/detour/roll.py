@@ -39,6 +39,7 @@ from .slabs import (
     reach,
     slab_heights,
 )
+from .spiral import fit_grid, write_fit_inputs
 from .tifxyz import even_columns, surface_area, write_surface
 from .turns import cost, number
 from .volume import web_address
@@ -325,7 +326,9 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
     if not rows:
         raise ValueError(f"No turn holds {SMALL} square centimetres of sheet.")
     surface(np.concatenate(strip, 1), "strip", OVERVIEW * SPACE)
-    write_windings(os.path.join(args.out, "windings"), as_radius(stored[:, ::EVERY]), heights[::EVERY], rays, scale=pace, every=(1, EVERY))
+    radius, rows_kept = as_radius(stored[:, ::EVERY]), heights[::EVERY]
+    write_windings(os.path.join(args.out, "windings"), radius, rows_kept, rays, scale=pace / fit_grid(pace), every=(1, EVERY))
+    write_fit_inputs(args.out, scroll, args.map, seam, radius[:, :, ::EVERY], rows_kept, rays, np.arange(0, RAYS, EVERY))
     with open(os.path.join(args.out, "turns.csv"), "w", newline="") as f:
         table = csv.DictWriter(f, list(rows[0]))
         table.writeheader()

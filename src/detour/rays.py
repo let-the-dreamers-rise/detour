@@ -25,10 +25,11 @@ PLANES = (-40.0, 0.0, 40.0)  # heights round a cross-section from which the way 
 LEAK = 1e-3  # how well heat flows from sheet to sheet, along a sheet it is up to 1
 SLANT = 0.1  # how much rays that keep even distances count against rays that meet the sheets squarely
 LEAN = 0.5  # how far a ray may lean over from squarely, as a tangent
-CLOSE = 0.9  # how many rays there must be everywhere along a sheet, as a share of what there would be at even distances
+CLOSE = 0.7  # how many rays there must be everywhere along a sheet, as a share of what there would be at even distances
 PUSH = 20.0  # how hard these two conditions push at most where they can't be met, in shares of the fewest rays there may be
 FIRM, STEPS = 10.0, 30  # how firmly every step towards them holds on to the last one, and how many steps are taken
 AIR = 0.01  # how much a cell without clear sheet counts, as a share of one with it
+ORDER = 0.3  # and how much it counts for the two conditions: rays that change places in the air miss the sheets behind it
 HOLD = 1.0  # how firmly a ray stays where it is in the cross-section next to it
 FIRST = 0.05  # the rays start where this many sheets lie further in
 FAR = 200.0  # largest step that a sheet is thought to make from one ray to the next
@@ -170,9 +171,9 @@ class Section:
         Rays that meet the sheets squarely run together where a sheet bends one way and apart where it bends the other way. Rays at
         even distances run along the sheets there, or even back over them. The field weighs one against the other, under two
         conditions: no ray leans over by more than `LEAN`, and none is left far from the next one. They are met by turns with the
-        balance of the field (alternating directions, Boyd and others 2011). In the slit at the core of a flattened roll they can't
-        be met, so cells without sheet count for little and the push of the conditions has a limit: else it grows without end there
-        and bends all rays around. `before` holds this field in the cross-section next to this one, on the same corners, and y and
+        balance of the field (alternating directions, Boyd and others 2011). They hold in the air and in crushed sheet too, or rays
+        change places there. In the slit at the core of a flattened roll they can't be met, so cells without sheet count for less
+        and the push of the conditions has a limit: else it grows without end there and bends all rays around. `before` holds this field in the cross-section next to this one, on the same corners, and y and
         x of the axis there.
         """
         h, w = self.clear.shape
@@ -185,10 +186,11 @@ class Section:
         gy, gx = (gy / steep).ravel(), (gx / steep).ravel()
         area = np.searchsorted(np.sort(top[used]), top) + 1.0  # cells further in: rays shall keep even distances most of all far out
         paper = np.clip(ndi.gaussian_filter(self.sheet, 0.7) / 0.15, 0, 1) * np.clip(self.clear / 0.5, 0, 1)
-        weight = (np.where(used, area / used.sum(), 0.0) * np.maximum(paper, AIR)).ravel()
+        weight = np.where(used, area / used.sum(), 0.0)
+        weight, firm = (weight * np.maximum(paper, AIR)).ravel(), FIRM * (weight * np.maximum(paper, ORDER)).ravel()
         _, at, line = self.lines(heat, 200)
         least = np.where(at >= 0, CLOSE / np.maximum(ndi.gaussian_filter1d(line, 2, mode="nearest"), 1.0)[at], 0.0)
-        flow, corners = _flow(gy, gx, (1 + FIRM) * weight, (SLANT + FIRM) * weight), _corners(h, w)
+        flow, corners = _flow(gy, gx, weight + firm, SLANT * weight + firm), _corners(h, w)
         over = ((i == int(np.floor(cy))) & (j + 0.5 > cx) & used).ravel()  # the cells where a turn ends and the next begins
         shift = np.zeros((4, h * w))
         shift[2:, over] = 1.0
@@ -206,7 +208,7 @@ class Section:
 
         (bx, by), wish, owed = BEND, np.zeros((2, h * w)), np.zeros((2, h * w))  # slopes across the sheets and along them
         for _ in range(STEPS):
-            lean, turn = FIRM * weight * (wish - owed)
+            lean, turn = firm * (wish - owed)
             push = np.multiply.outer(by, lean * gy + turn * gx) + np.multiply.outer(bx, lean * gx - turn * gy)
             out = under(load + np.bincount(corners.ravel(), push.ravel(), heat.size))
             at_corners = np.nan_to_num(out).ravel()[corners] + shift
