@@ -6,17 +6,17 @@ turn. What the other slabs say about that comes in later, as a weak hint and as 
 
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .axis import Axis, load_axis
 from .barcode import HIGH, SURE, place, strip_codes
-from .between import BEYOND, Judge, Pairs, in_the_open, read_between
+from .between import BACKWARDS, BEYOND, Judge, Pairs, in_the_open, read_between
 from .lines import BLOCK, UNIT, Lines, Ring, find_lines
 from .rays import KNOT, Rays
-from .turns import cost, number_in_parts
+from .sense import once_round
+from .turns import number_in_parts
 from .volume import Prediction, View
 
 SPACE = 8  # units between rows
@@ -171,25 +171,12 @@ class Slab:
         turn, flow = self._count(self.wishes(seam), workers)
         return turn - turn[self.pairs.inner].min(), flow
 
-    def winding(self, height: float = 0.5) -> np.ndarray:
-        """What it costs to count some rows as if the papyrus wound inwards as the angle grows, and as if it wound outwards.
-
-        Both are the cost beyond that of a count without links between the last ray and ray 0. What those links weigh comes third.
-        The wrong way, every sheet must part there or gain two turns on its way round. The rows lie at this share of the slab's height.
-        """
-        ring = self.ring
-        near = np.abs(ring.row - height * len(ring.lines.heights)) <= HIGH / 2
-
-        def count(seam):
-            wishes = self.wishes(seam)
-            k = near[wishes[0]] & near[wishes[1]]
-            wishes = [v[k] for v in wishes]
-            return cost(self._count(wishes, 1)[0], *wishes[:5])
-
-        with ThreadPoolExecutor(3) as pool:
-            inwards, outwards, free = pool.map(count, (-1, 1, None))
-        a, b, w = ring.seam
-        return np.array([inwards - free, outwards - free, LINK * float(w[near[a] & near[b]].sum())])
+    def winding(self) -> np.ndarray:
+        """What lies outside a sheet and is that sheet again, one way round back and one way round further on, and all that lies outside one."""
+        (a, b, w), (c, d, v), p = self.ring.links, self.ring.seam, self.pairs
+        over = np.arange(len(self.up) + 1)[:, None] - np.arange(len(self.up))
+        costs = (np.maximum(over, 0) @ self.up + np.maximum(-over, 0) @ self.down) * p.rays
+        return once_round(self.ring.patches, (a, b, LINK * w), (c, d, LINK * v), p.inner, p.outer, costs, BACKWARDS * p.rays)
 
     def codes(self, turn: np.ndarray, seam: int) -> np.ndarray:
         """The strip's readings at every place, by this count, for every `HIGH` rows."""

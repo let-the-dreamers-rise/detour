@@ -9,7 +9,7 @@ from detour import Prediction
 from detour.axis import Axis
 from detour.lines import RAYS, Lines, Ring, _learn, across_border, add_up, find_lines
 from detour.rays import KNOT, UP, Rays, straight_rays
-from detour.turns import number
+from detour.turns import Wishes
 from detour.volume import View
 
 SHAPE, CENTRE, TURNS, PITCH = (64, 384, 384), (190.0, 194.0), 8, 14.0
@@ -144,7 +144,9 @@ def solve(ring, seam=-1):
     sa, sb, sw = ring.seam
     d = np.r_[np.ones(len(a)), np.zeros(len(la)), np.full(len(sa), seam)].astype(int)
     up, down = np.r_[0.6 * n, 5 * lw, 5 * sw], np.r_[0.4 * n, 5 * lw, 5 * sw]
-    return number(ring.patches, np.r_[a, la, sa], np.r_[b, lb, sb], d, up, down)
+    wishes = Wishes()
+    wishes.add(np.r_[a, la, sa], np.r_[b, lb, sb], d, up, down)
+    return wishes.number(ring.patches)
 
 
 def test_a_hole_and_a_second_skin_do_not_shift_the_turns(lines):

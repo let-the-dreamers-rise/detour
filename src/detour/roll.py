@@ -27,6 +27,7 @@ from .barcode import (
 from .between import BEYOND, Judge, brightness
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
+from .sense import FLAGS, catalog_flags, catalog_sense, sense
 from .sheets import Course, clean_sheets, cut_jumps, piece_shares, sheet_lines
 from .slabs import (
     FINE,
@@ -40,13 +41,12 @@ from .slabs import (
     slab_heights,
 )
 from .spiral import fit_level, numbered_points, write_fit_inputs, write_numbers
-from .tifxyz import even_columns, surface_area, write_surface
-from .turns import cost, number
+from .tifxyz import even_columns, frame, surface_area, write_surface
+from .turns import Wishes, cost
 from .umbilicus import find_axis
 from .volume import web_address
 from .windings import write_windings
 
-CLEAR = 0.05  # how much more it must cost to count the papyrus wound the wrong way, as a share of what all links over the end of a turn weigh
 CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
 OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
@@ -143,26 +143,44 @@ class Count:
     def slab(self, k: int) -> Slab:
         return Slab.of(self.work.get(f"slab_{k:02d}"))
 
-    def find_winding(self):
-        """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`.
+    def find_winding(self, given: str | None = None) -> dict:
+        """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`. Returns how it is known.
 
-        A few rows after the other are counted both ways, those in the middle of the scroll first, until one way is clearly the cheaper one.
+        What the user says goes first and what the team's catalog says of the scan next, since the official fitter refuses any
+        other direction. For a scan that the catalog does not know, the sheets that can be followed once round decide.
         """
 
-        def ask():
-            costs = np.zeros(3)
-            for height, k in ((h, k) for h in (0.5, 0.2, 0.8) for k in self.middle_first):
-                costs += self.slab(k).winding(height)
-                if abs(costs[1] - costs[0]) >= CLEAR * costs[2] > 0:
-                    break
-            return {"costs": costs}
+        def look():
+            flags = catalog_flags(self.scroll.scan.volume.path)
+            return {"flags": np.array([*flags.values()], bool), "seen": np.sum([self.slab(k).winding() for k in self.full], 0)}
 
-        inwards, outwards, links = self.work.get("winding_costs", ask)["costs"]
-        if not abs(outwards - inwards) >= CLEAR * links > 0:
-            raise ValueError("The map does not show clearly which way the papyrus winds. Look at a cross-section and give --winds in or --winds out.")
-        self.seam = -1 if inwards < outwards else 1
-        more = max(inwards, outwards) / max(min(inwards, outwards), 1)
-        self.say(f"the papyrus winds {'inwards' if self.seam < 0 else 'outwards'} as the angle grows (the other way costs {more:.1f} times as much)")
+        known = self.work.get("winding", look)
+        flags, (back, on, every) = dict(zip(FLAGS, known["flags"].tolist())), known["seen"].tolist()
+        (found, share), told = sense(back, on, every), catalog_sense(flags)
+        self.seam = {"in": -1, "out": 1}.get(given) or told or found
+        if not self.seam:
+            raise ValueError(
+                "Too few sheets can be followed once round to see which way the papyrus winds, and the team's catalog does not say. "
+                "Look at a cross-section and give --winds in or --winds out, or take more of the height."
+            )
+        ways, source = {-1: "inwards", 1: "outwards"}, "user" if given else "catalog" if told else "sheets"
+        followed = f"{share:.0%} of the sheets that can be followed once round"
+        said = {"user": "you say so", "catalog": "the team's catalog says so", "sheets": f"seen on {followed}"}[source]
+        self.say(f"the papyrus winds {ways[self.seam]} as the angle grows: {said}")
+        if found == -self.seam:
+            self.say(f"WARNING: {followed} wind {ways[found]}")
+        elif source != "sheets":
+            self.say(f"{followed} wind so" if found else "too few sheets can be followed once round here to check that")
+        if told == -self.seam:
+            self.say(f"WARNING: the team's catalog says that it winds {ways[told]}")
+        before = int(self.work.get("seam", lambda: {"seam": np.array(self.seam)})["seam"])
+        if before != self.seam:
+            raise ValueError(
+                f"{self.work.folder} holds a count of papyrus that winds {ways[before]}. Choose another output folder, "
+                "or delete seam.npz, alone_*.npz, strip.npz and turns.npz there; what was read can stay."
+            )
+        out = {"winds": "in" if self.seam < 0 else "out", "winds_from": source, "followed_once_round": (back + on) / max(every, 1)}
+        return out | {"flags": flags if told == self.seam else {}}
 
     def alone(self, k: int) -> dict:
         """The turns of one slab by its own evidence, and what the strip looks like then."""
@@ -200,33 +218,31 @@ class Count:
 
         def make():
             strip, borders = self.compare(), {k: self._border(k) for k in self.full if k + 1 in self.full}
-            first, wishes, inner, start = {}, [], [], [np.zeros(1, int)]
-            many, held = 1, 0  # piece 0 stands for turn 0 of the strip; some patches hold no line
+            wishes, start = Wishes(SCALE), [np.zeros(1, int)]  # piece 0 stands for turn 0 of the strip
+            piece, inner = {}, []  # the piece that every patch of a slab is, -1 for those that hold no line
 
-            def wish(a, b, d, up, down, flow=0):
-                kinds = ("i4", "i4", "i4", "f4", "f4", "i4")
-                wishes.append([np.broadcast_to(v, len(b)).astype(kind) for v, kind in zip((a, b, d, up, down, flow), kinds)])
+            def gather(k):
+                """In a function, so that the slab is let go of before the next one is read."""
+                slab, own = self.slab(k), self.alone(k)
+                turn, (patch, hint, weight) = slab.corrected(own["turn"].astype(int), strip[f"short_{k}"], strip[f"sure_{k}"], self.seam)
+                held = slab.sizes() > 0
+                at = piece[k] = np.where(held, np.cumsum(held) - 1 + sum(map(len, start)), -1)
+                a, b, d, up, down, _ = slab.wishes(self.seam)
+                wishes.add(at[a], at[b], d, up, down, own["flow"])
+                wishes.add(np.zeros(len(patch), int), at[patch], hint, weight, weight)
+                if k - 1 in piece:
+                    v = borders[k - 1]
+                    wishes.add(piece[k - 1][v["a"]], at[v["b"]], np.zeros(len(v["w"]), int), LINK * v["w"], LINK * v["w"])
+                inner.append(at[np.unique(slab.pairs.inner)])
+                start.append(turn[held])
 
             for k in self.full:
-                slab = self.slab(k)
-                own = self.alone(k)
-                turn, (patch, hint, weight) = slab.corrected(own["turn"].astype(int), strip[f"short_{k}"], strip[f"sure_{k}"], self.seam)
-                a, b, d, up, down, _ = slab.wishes(self.seam)
-                wish(a + many, b + many, d, up, down, own["flow"])
-                wish(0, patch + many, hint, weight, weight)
-                if k - 1 in first:
-                    v = borders[k - 1]
-                    wish(v["a"] + first[k - 1], v["b"] + many, 0, LINK * v["w"], LINK * v["w"])
-                inner.append(np.unique(slab.pairs.inner) + many)
-                start.append(turn)
-                first[k] = many
-                many += slab.ring.patches
-                held += np.count_nonzero(slab.sizes())
-            self.say(f"counting all slabs together: {held:,} patches")
-            *wishes, flow = (np.concatenate(v) for v in zip(*wishes))
-            turn = number(many, *wishes, np.concatenate(start), flow, SCALE)
+                gather(k)
+            start = np.concatenate(start)
+            self.say(f"counting all slabs together: {len(start) - 1:,} patches")
+            turn = wishes.number(len(start), start)
             turn -= turn[np.concatenate(inner)].min()
-            return {f"turn_{k}": v.astype(np.int16) for k, v in zip(self.full, np.split(turn, [first[k] for k in self.full])[1:])}
+            return {f"turn_{k}": np.where(at < 0, 0, turn[at]).astype(np.int16) for k, at in piece.items()}
 
         if len(self.full) == 1:
             return {f"turn_{self.full[0]}": self.alone(self.full[0])["turn"]}
@@ -301,11 +317,12 @@ def wide_enough(points) -> bool:
     return bool(np.isfinite(np.diff(points[..., 0], axis=1)).any())
 
 
-def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int, shares) -> list[dict]:
+def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int, shares, flags: dict | None = None) -> list[dict]:
     """Writes every turn and the whole strip as surfaces and the turn numbers for the spiral fitter; returns a row for every turn.
 
     `slabs` holds the heights of each slab, and `shares` how much of each turn is confirmed there. A turn's confirmed area is
-    the part of it in slabs where at least `CONFIRMED` of its places are, and None where there was no other slab to ask.
+    the part of it in slabs where at least `CONFIRMED` of its places are, and None where there was no other slab to ask. `flags`
+    are what the team's catalog says of the scan's direction, for the fitter.
     The surfaces hold points that were filled in and mark them; the turn numbers are only those of points that were seen.
     The strip runs from the outside of the roll on the left to its core on the right. Where the papyrus winds outwards, the
     scroll lay upside down in the scanner, and both sides are turned round.
@@ -342,10 +359,10 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
     if not rows:
         raise ValueError(f"No turn holds {SMALL} square centimetres of sheet.")
     surface(np.concatenate(strip, 1), "strip", OVERVIEW * SPACE)
-    write_numbers(os.path.join(args.out, "abs_winding.json"), numbered, args.map, scroll.finer)
+    write_numbers(os.path.join(args.out, "abs_winding.json"), numbered, frame(args.map, scroll.finer))
     seen, rows_kept = as_radius(stored[:, ::EVERY], only_seen=True), heights[::EVERY]
     write_windings(os.path.join(args.out, "windings"), seen, rows_kept, rays, scale=pace / 2 ** fit_level(pace), every=(1, EVERY))
-    write_fit_inputs(args.out, scroll, args.map, seam, as_radius(stored[:, ::EVERY, ::EVERY]), rows_kept, rays, np.arange(0, RAYS, EVERY))
+    write_fit_inputs(args.out, scroll, args.map, seam, as_radius(stored[:, ::EVERY, ::EVERY]), rows_kept, rays, np.arange(0, RAYS, EVERY), flags)
     with open(os.path.join(args.out, "turns.csv"), "w", newline="") as f:
         table = csv.DictWriter(f, list(rows[0]))
         table.writeheader()
@@ -376,18 +393,15 @@ def run(args) -> dict:
     inputs |= {"heights": ends, "voxel size": UNIT / pace, "judge": args.judge, "straight rays": args.straight}
     work = Work(os.path.join(args.out, "work"), inputs)
     count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
-    if args.winds:
-        count.seam = -1 if args.winds == "in" else 1
-    else:
-        count.find_winding()
+    winding = count.find_winding(args.winds)
     turns = count.together()
     report, shares = count.report(turns)
     stored = count.sheets(turns)
-    rows = write_roll(args, scroll, count.rays, slabs, stored, count.seam, shares)
+    rows = write_roll(args, scroll, count.rays, slabs, stored, count.seam, shares, winding.pop("flags"))
     say(f"{len(rows)} turns written")
     area, filled = (sum(r[k] for r in rows) for k in ("area_cm2", "filled_cm2"))
     pieces = piece_shares((as_radius(stored[:, i]) for i in range(len(heights))), count.seam)
-    out = inputs | {"winds": "in" if count.seam < 0 else "out", "turns": len(rows), "area_cm2": area}
+    out = inputs | winding | {"turns": len(rows), "area_cm2": area}
     sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
     out |= {"area_cm2_filled": filled, "area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
     out |= {"slabs": report}

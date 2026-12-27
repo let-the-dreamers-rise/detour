@@ -17,7 +17,7 @@ from small_roll import (
     write_scroll,
 )
 
-from detour import roll, slabs
+from detour import roll, sense, slabs
 from detour.barcode import PLACES, place
 from detour.lines import UNIT
 from detour.rays import RAYS
@@ -243,27 +243,64 @@ def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, 
     assert "another heights" in capsys.readouterr().err
 
 
-def test_the_way_the_papyrus_winds_is_found_or_asked_for(counted, tmp_path, monkeypatch, capsys):
-    """Counted the wrong way round the roll costs more. Where that is not clear at any height, the command asks."""
-    winds, args, out = counted
-    with np.load(f"{out}/work/winding_costs.npz") as f:
-        inwards, outwards, links = f["costs"]
-    right, wrong = (inwards, outwards) if winds == "in" else (outwards, inwards)
-    assert wrong - right > 0.3 * links
-    new, asked, winding = str(tmp_path / "out"), [], slabs.Slab.winding
+def test_the_way_the_papyrus_winds_is_seen_on_the_sheets(counted):
+    winds, _, out = counted
+    with open(f"{out}/roll.json") as f:
+        found = json.load(f)
+    assert found["winds"] == winds and found["winds_from"] == "sheets" and found["followed_once_round"] > 0.9
+    with open(f"{out}/spiral-inputs.json") as f:
+        assert not {*sense.FLAGS} & json.load(f)["scroll"].keys()  # no catalog knows this scan
 
-    def ask(slab, height):
-        asked.append((slab.ring.lines.heights[0], height))
-        return winding(slab, height)
 
-    shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns("winding*"))
+def decided(counted, folder, monkeypatch, capsys, flags, seen, *more):
+    """What the count makes of what the catalog and the sheets say: whether the command goes through, its messages, roll.json and the facts for the fitter."""
+    _, args, out = counted
+    new = f"{folder}/out"
     monkeypatch.setattr(slabs, "ROWS", 64)
     monkeypatch.setattr(slabs, "PART", 32)
-    monkeypatch.setattr(slabs.Slab, "winding", ask)
-    monkeypatch.setattr(roll, "CLEAR", 2.1)  # out of reach: the wrong way, a sheet is two turns off at most where it goes on
-    assert roll.main([new if v == out else v for v in args]) == 1
-    assert "--winds in or --winds out" in capsys.readouterr().err
-    assert len(set(asked)) == len(asked) == 9
+    if not os.path.exists(new):
+        shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns("winding*", "seam*"))
+    elif os.path.exists(f"{new}/work/winding.npz"):
+        os.remove(f"{new}/work/winding.npz")
+    monkeypatch.setattr(roll, "catalog_flags", lambda scan: flags)
+    monkeypatch.setattr(slabs.Slab, "winding", lambda slab: np.array(seen, float))
+    capsys.readouterr()
+    failed, said = roll.main([*(new if v == out else v for v in args), *more]), capsys.readouterr().err
+    if failed:
+        return None, said, None, None
+    with open(f"{new}/roll.json") as f, open(f"{new}/spiral-inputs.json") as g:
+        return True, said, json.load(f), json.load(g)["scroll"]
+
+
+def test_the_catalog_goes_before_the_sheets_and_the_user_before_both(counted, tmp_path, monkeypatch, capsys):
+    winds, other = counted[0], {"in": "out", "out": "in"}[counted[0]]
+    says = {w: dict(zip(sense.FLAGS, (True, w == "out"))) for w in ("in", "out")}
+    sees, way = {"in": (90, 10, 1000), "out": (10, 90, 1000)}, {"in": "inwards", "out": "outwards"}
+
+    def ask(*given):
+        return decided(counted, tmp_path, monkeypatch, capsys, *given)
+
+    ok, said, found, facts = ask(says[winds], sees[winds])
+    assert ok and found["winds"] == winds and found["winds_from"] == "catalog" and found["followed_once_round"] == 0.1
+    assert facts["z_direction_is_top_to_bottom"] is True and facts["left_handed_coordinates"] is (winds == "out")
+    assert "the team's catalog says so" in said and "90% of the sheets" in said and "WARNING" not in said
+    _, said, found, _ = ask(says[winds], sees[other])
+    assert found["winds"] == winds and f"WARNING: 90% of the sheets that can be followed once round wind {way[other]}" in said
+    _, said, found, _ = ask(says[winds], (0, 0, 1000))
+    assert found["winds"] == winds and "too few sheets" in said and "WARNING" not in said
+    _, said, found, facts = ask(says[other], sees[winds], "--winds", winds)
+    assert found["winds"] == winds and found["winds_from"] == "user" and "z_direction_is_top_to_bottom" not in facts
+    assert f"WARNING: the team's catalog says that it winds {way[other]}" in said
+
+
+def test_a_direction_that_nobody_knows_is_asked_for(counted, tmp_path, monkeypatch, capsys):
+    winds, other = counted[0], {"in": "out", "out": "in"}[counted[0]]
+    ok, said, *_ = decided(counted, tmp_path, monkeypatch, capsys, {}, (55, 45, 1000))
+    assert not ok and "--winds in or --winds out" in said
+    ok, _, found, _ = decided(counted, tmp_path, monkeypatch, capsys, {}, (55, 45, 1000), "--winds", winds)
+    assert ok and found["winds"] == winds and found["winds_from"] == "user"
+    ok, said, *_ = decided(counted, tmp_path, monkeypatch, capsys, {}, (55, 45, 1000), "--winds", other)
+    assert not ok and "holds a count of papyrus that winds" in said  # the finished steps are of no use the other way round
 
 
 def test_a_turn_that_one_slab_loses_is_won_back(counted, tmp_path, monkeypatch, capsys):

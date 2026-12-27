@@ -15,9 +15,11 @@ from detour.spiral import (
     fitted_turn,
     numbered_points,
     outer_turn,
+    place_on_turn,
     write_fit_inputs,
     write_numbers,
 )
+from detour.tifxyz import frame
 
 TURNS, ROWS, COLUMNS = 12, 8, np.arange(0, RAYS, 8)
 HEIGHTS = 500 + 32.0 * np.arange(ROWS)
@@ -87,8 +89,8 @@ def test_the_fitter_works_in_voxels_of_about_ten_micrometres(um, level):
 def test_turns_begin_on_the_other_side_where_the_papyrus_winds_inwards():
     ray = np.array([10, 700, 740, 1430])
     x, y = np.cos(2 * np.pi * ray / RAYS), np.sin(2 * np.pi * ray / RAYS)
-    assert fitted_turn(5, ray, x, y, 1)[0].tolist() == [6, 6, 6, 6]
-    assert fitted_turn(5, ray, x, y, -1)[0].tolist() == [6, 6, 5, 5]
+    assert fitted_turn(place_on_turn(5, ray, 1), x, y, 1)[0].tolist() == [6, 6, 6, 6]
+    assert fitted_turn(place_on_turn(5, ray, -1), x, y, -1)[0].tolist() == [6, 6, 5, 5]
 
 
 @pytest.mark.parametrize("um", [9.362, 2.4])
@@ -134,7 +136,7 @@ def test_numbered_points_carry_the_fitters_own_number(tmp_path, seam, sense):
         points[20:24, 900:1200] = np.nan
         turns[f"t{turn:03d}"] = numbered_points(points, ray, turn, seam, AXIS) * [scroll.pace, scroll.pace, scroll.pace, 1]
     turns["t099"] = np.zeros((0, 4))
-    write_numbers(str(tmp_path / "abs_winding.json"), turns, MAP.format(2), scroll.finer)
+    write_numbers(str(tmp_path / "abs_winding.json"), turns, frame(MAP.format(2), scroll.finer))
     with open(tmp_path / "abs_winding.json") as f:
         file = json.load(f)
     assert file["coordinates"] == {"volume_uuid": "20250821151825", "scale_factor": 1.0}

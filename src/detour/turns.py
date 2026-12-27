@@ -13,6 +13,7 @@ import numba
 import numpy as np
 
 FAR = 1 << 30
+HEAVY = 1 << 30  # steps of cost that one wish may weigh at most, so that they fit into four bytes
 
 
 @numba.njit(cache=True, nogil=True)
@@ -197,13 +198,13 @@ def _serve(n, a, b, off, flow, up, down, head, arc, pull, x, inside, came, queue
 
 @numba.njit(cache=True, nogil=True)
 def _settle(n, a, b, d, up, down, x, flow):
-    """Move x to the cheapest whole numbers. Wishes have ends a and b, both costs whole and not below 0.
+    """Move x to the cheapest whole numbers. Wishes have ends a and b, both costs whole and not below 0. `d` is used up.
 
     `flow` is the pull that every wish carries. The one of an earlier answer to nearly the same question saves most of the work.
     """
     head, arc = _arcs(n, a, b)
     m = len(a)
-    off, pull = np.empty(m, np.int32), np.zeros(n, np.int64)
+    off, pull = d, np.zeros(n, np.int64)  # from here on: how far every wish is missed. The largest counts just fit into memory
     for e in range(m):
         off[e] = x[b[e]] - x[a[e]] - d[e]
         flow[e] = up[e] if off[e] > 0 else -down[e] if off[e] < 0 else min(max(flow[e], -down[e]), up[e])
@@ -245,27 +246,48 @@ def cost(x, a, b, d, up, down) -> float:
     return float((up * np.maximum(g, 0) + down * np.maximum(-g, 0)).sum())
 
 
-def _whole(n, a, b, d, up, down, scale):
-    """The wishes that cost something, with whole costs; refuses input without a cheapest answer."""
+def _whole(a, b, d, up, down, scale):
+    """The wishes that cost something, with costs in whole steps of 1 / `scale`, and which they are; refuses costs without a cheapest answer."""
     a, b, d, up, down = (np.asarray(v) for v in (a, b, d, up, down))
     if not (np.isfinite(up).all() and np.isfinite(down).all() and (up >= 0).all() and (down >= 0).all()):
         raise ValueError("Costs must be finite and not below 0.")
+    if max(up.max(initial=0), down.max(initial=0)) * scale > HEAVY:
+        raise ValueError(f"Costs must not be above {HEAVY / scale:.3g}.")
+    u, v = np.round(up * scale).astype("i4"), np.round(down * scale).astype("i4")
+    on = ((u > 0) | (v > 0)) & (a != b)
+    return *(k[on].astype("i4") for k in (a, b, d)), u[on], v[on], on
+
+
+class Wishes:
+    """Evidence gathered part by part, in 24 bytes for each wish, for counts that would not fit into memory twice.
+
+    Costs are rounded to 1 / `scale`.
+    """
+
+    def __init__(self, scale=20.0):
+        self.scale, self.parts = scale, []
+
+    def add(self, a, b, d, up, down, flow=None):
+        """Piece b lies d turns further out than piece a; `up` and `down` are the costs of every turn too many and too few.
+
+        `flow` is what each wish carried in the answer to a similar question, see `number_in_parts`. It only saves time.
+        """
+        *wishes, on = _whole(a, b, d, up, down, self.scale)
+        self.parts.append([*wishes, np.zeros(len(wishes[0]), "i4") if flow is None else np.asarray(flow)[on].astype("i4")])
+
+    def number(self, n, start=None):
+        """The cheapest whole number for each of n pieces. A good `start` only saves time. The wishes are used up."""
+        parts, self.parts = self.parts, []
+        a, b, d, up, down, flow = (np.concatenate([part.pop(0) for part in parts]) for _ in range(6))
+        _inside(n, a, b)
+        x = np.zeros(n, "i8") if start is None else np.array(start, "i8")
+        _settle(n, a, b, d, up, down, x, flow)
+        return x
+
+
+def _inside(n, a, b):
     if len(a) and (min(a.min(), b.min()) < 0 or max(a.max(), b.max()) >= n):
         raise ValueError(f"A wish names a piece outside 0..{n - 1}.")
-    u, v = np.round(up * scale).astype("i8"), np.round(down * scale).astype("i8")
-    on = ((u > 0) | (v > 0)) & (a != b)
-    return a[on].astype("i4"), b[on].astype("i4"), d[on].astype("i4"), u[on], v[on], on
-
-
-def number(n, a, b, d, up, down, start=None, flow=None, scale=20.0):
-    """The cheapest whole number for each of n pieces. Costs are rounded to 1 / `scale`.
-
-    A good `start` only saves time, and so does `flow`: what each wish carried in the answer to a similar question, see `number_in_parts`.
-    """
-    a, b, d, u, v, on = _whole(n, a, b, d, up, down, scale)
-    x = np.zeros(n, "i8") if start is None else np.array(start, "i8")
-    _settle(n, a, b, d, u, v, x, np.zeros(len(a), "i8") if flow is None else np.asarray(flow)[on].astype("i8"))
-    return x
 
 
 def _shifts(count, ga, gb, wish, weight):
@@ -296,21 +318,22 @@ def _shifts(count, ga, gb, wish, weight):
 
 
 def number_in_parts(n, a, b, d, up, down, parts, link, threads=4, scale=20.0, say=None):
-    """The same answer as `number`, much sooner for millions of pieces: parts are settled first, then ever larger ones.
+    """The same answer as `Wishes.number`, much sooner for millions of pieces: parts are settled first, then ever larger ones.
 
     `parts` holds the part of every piece, one array for each level, smallest parts first; the last level, all pieces
     together, is added. `link` marks the wishes to go by when finished parts are lined up with each other. What each wish
     carries in the end is returned as well, in steps of 1 / `scale`.
     """
-    a, b, d, u, v, on = _whole(n, a, b, d, up, down, scale)
+    a, b, d, u, v, on = _whole(a, b, d, up, down, scale)
+    _inside(n, a, b)
     link = np.asarray(link)[on]
-    x, flow, before = np.zeros(n, "i8"), np.zeros(len(a), "i8"), None
+    x, flow, before = np.zeros(n, "i8"), np.zeros(len(a), "i4"), None
     for level, part in enumerate([np.asarray(p, "i8") for p in parts] + [np.zeros(n, "i8")]):
         if before is not None:
             q = np.flatnonzero(link & (before[a] != before[b]) & (part[a] == part[b]))
             if len(q):
                 wish = x[b[q]] - x[a[q]] - d[q]
-                x += _shifts(int(before.max()) + 1, before[a[q]], before[b[q]], wish, (u[q] + v[q]).astype(float))[before]
+                x += _shifts(int(before.max()) + 1, before[a[q]], before[b[q]], wish, u[q].astype(float) + v[q])[before]
         count = int(part.max()) + 1
         order = np.argsort(part, kind="stable")
         first = np.searchsorted(part[order], np.arange(count + 1))

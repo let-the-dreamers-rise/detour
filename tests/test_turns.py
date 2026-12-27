@@ -5,7 +5,13 @@ import pytest
 import scipy.sparse as sp
 from scipy.optimize import linprog
 
-from detour.turns import cost, number, number_in_parts
+from detour.turns import HEAVY, Wishes, cost, number_in_parts
+
+
+def number(n, *wishes, start=None, flow=None):
+    all_at_once = Wishes()
+    all_at_once.add(*wishes, flow)
+    return all_at_once.number(n, start)
 
 
 def wishes(rng, n, m, top):
@@ -78,7 +84,27 @@ def test_a_good_start_changes_nothing_but_the_time():
     assert cost(number(len(t), *w, start=t * 2), *w) == cost(number(len(t), *w), *w)
 
 
-@pytest.mark.parametrize("up, ends, message", [(-1.0, (0, 1), "below 0"), (np.nan, (0, 1), "finite"), (1.0, (0, 5), "outside")])
+def test_evidence_gathered_in_parts_gives_the_same_numbers():
+    rng = np.random.default_rng(4)
+    for _ in range(10):
+        w = wishes(rng, 40, 160, 40)
+        gathered = Wishes()
+        for part in np.array_split(np.arange(160), 3):
+            gathered.add(*(v[part] for v in w))
+        assert np.array_equal(gathered.number(40), number(40, *w))
+
+
+def test_the_heaviest_costs_are_counted_right():
+    most = HEAVY / 20
+    w = np.array([0, 0, 1]), np.array([1, 2, 2]), np.array([1, 0, 1]), np.array([most, 1.0, most]), np.array([most, 1.0, most])
+    x = number(3, *w)
+    assert (x - x[0]).tolist() == [0, 1, 2]
+
+
+@pytest.mark.parametrize(
+    "up, ends, message",
+    [(-1.0, (0, 1), "below 0"), (np.nan, (0, 1), "finite"), (1.0, (0, 5), "outside"), (1e9, (0, 1), "above")],
+)
 def test_impossible_wishes_are_refused(up, ends, message):
     with pytest.raises(ValueError, match=message):
         number(3, [ends[0]], [ends[1]], [1], [up], [1.0])

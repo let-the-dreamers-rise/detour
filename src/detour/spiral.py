@@ -15,7 +15,7 @@ import numpy as np
 from .axis import control_points
 from .lines import UNIT
 from .rays import RAYS, Rays
-from .tifxyz import even_columns, frame, write_surface
+from .tifxyz import even_columns, write_surface
 
 WIDELY = 0.5  # the outermost turn is the last one that was found over at least this share of what the median turn was
 OUTSIDE = 10  # turns from which the distance to the next one outside is taken
@@ -29,15 +29,21 @@ def fit_level(pace: float) -> int:
     return max(round(np.log2(pace)), 0)
 
 
-def fitted_turn(turn, ray, x, y, seam: int):
+def place_on_turn(turn, ray, seam: int):
+    """How far out along the papyrus a point lies, by its turn and its ray, `RAYS` a whole turn: on turn 7 it grows from 7 to 8."""
+    along = np.asarray(ray) / RAYS
+    return turn + (along if seam > 0 else 1 - along)
+
+
+def fitted_turn(place, x, y, seam: int):
     """The fitter's number of the turn at a point `x`, `y` from the axis, and how far round that turn the point is, from 0 to 1.
 
-    `ray` is where the point lies on DETOUR's turn, `RAYS` a whole turn. Both begin their turns on the x axis where the papyrus
-    winds outwards. Where it winds inwards the fitter looks at the scroll in a mirror, and so begins on the other side.
+    `place` says how far out along the papyrus the point lies. Both begin their turns on the x axis where the papyrus winds
+    outwards. Where it winds inwards the fitter looks at the scroll in a mirror, and so begins on the other side.
     """
     begin = 0.0 if seam > 0 else 0.5
     round_it = (begin + seam * np.arctan2(y, x) / (2 * np.pi)) % 1
-    return np.rint(turn + seam * np.asarray(ray) / RAYS + 1 + begin - round_it), round_it
+    return np.rint(place + 1 - begin - round_it), round_it
 
 
 def outer_turn(radius) -> tuple[int, np.ndarray, np.ndarray]:
@@ -66,7 +72,7 @@ def numbered_points(points, ray, turn: int, seam: int, axis) -> np.ndarray:
     They lie in the middle of the widest stretches without a gap, so that they stay on the sheet when the fitter thins it.
     """
     away = points[..., :2] - axis.at(np.nan_to_num(points[..., 2]).max(1))[:, None]
-    number, round_it = fitted_turn(turn, ray, away[..., 0], away[..., 1], seam)
+    number, round_it = fitted_turn(place_on_turn(turn, ray, seam), away[..., 0], away[..., 1], seam)
     inside = number > 0
     out = []
     for i in range(BETWEEN // 2, len(points), BETWEEN):
@@ -79,8 +85,11 @@ def numbered_points(points, ray, turn: int, seam: int, axis) -> np.ndarray:
     return np.array(out).reshape(-1, 4)
 
 
-def write_numbers(path: str, numbered: dict, map_path: str, finer: float) -> None:
-    """Writes the points of `numbered` (a list of x, y, z, number for every name) as marks of absolute turns, as VC3D does by hand."""
+def write_numbers(path: str, numbered: dict, belong: dict) -> None:
+    """Writes the points of `numbered` (a list of x, y, z, number for every name) as marks of absolute turns, as VC3D does by hand.
+
+    `belong` says which scan the coordinates belong to, as `tifxyz.frame` does.
+    """
     collections, first = {}, 1
     for name, points in numbered.items():
         if not len(points):
@@ -91,20 +100,21 @@ def write_numbers(path: str, numbered: dict, map_path: str, finer: float) -> Non
         collections[str(len(collections) + 1)] = about | {"metadata": {"winding_is_absolute": True}, "points": marks}
         first += len(points)
     with open(path, "w") as f:
-        json.dump({"vc_pointcollections_json_version": "1", **frame(map_path, finer), "collections": collections}, f)
+        json.dump({"vc_pointcollections_json_version": "1", **belong, "collections": collections}, f)
 
 
-def write_fit_inputs(out: str, scroll, map_path: str, seam: int, radius, heights, rays: Rays, columns) -> dict:
+def write_fit_inputs(out: str, scroll, map_path: str, seam: int, radius, heights, rays: Rays, columns, flags: dict | None = None) -> dict:
     """Writes the fitter's input file, its settings, the axis and the outermost turn into the folder that holds `windings`; returns the input file.
 
     `radius` (turns x rows x rays) belongs to `heights` and to the rays numbered `columns`. All is in voxels of the scan but
-    what the settings hold and `windings`: the fitter works on the scan halved `fit_level` times.
+    what the settings hold and `windings`: the fitter works on the scan halved `fit_level` times. `flags` are the two properties
+    of the scan in the team's catalog that settle which way the papyrus winds, which the fitter holds against the direction given.
     """
     level, axis = fit_level(scroll.pace), scroll.axis
     last, r, beyond = outer_turn(radius)
     z = np.asarray(heights, float)[:, None]
     away = rays.place(z, columns, r)[..., ::-1] - axis.at(z[:, 0])[:, None]
-    r = np.where(fitted_turn(last, columns, away[..., 0], away[..., 1], seam)[0] == last + 1, r, beyond)
+    r = np.where(fitted_turn(place_on_turn(last, columns, seam), away[..., 0], away[..., 1], seam)[0] == last + 1, r, beyond)
     r, columns = np.c_[r, r[:, :1]], np.r_[columns, columns[:1]]  # closed all the way round
     points = np.dstack([rays.place(z, columns, r)[..., ::-1], np.where(np.isfinite(r), z, np.nan)]) * scroll.pace
     apart = float(np.median(np.diff(heights))) * scroll.pace
@@ -121,7 +131,8 @@ def write_fit_inputs(out: str, scroll, map_path: str, seam: int, radius, heights
             "base_shape_zyx": list(scroll.scan.volume.shape),
             "spiral_outward_sense": "CW" if seam > 0 else "ACW",
             "num_windings": last + 1,
-        },
+        }
+        | (flags or {}),
         "umbilicus": {"path": "umbilicus.json"},
         "winding_inference": "windings",
     }
