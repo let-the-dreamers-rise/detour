@@ -7,13 +7,13 @@ turn. What the other slabs say about that comes in later, as a weak hint and as 
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .axis import Axis, load_axis
 from .barcode import HIGH, SURE, place, strip_codes
-from .between import BEYOND, Judge, Pairs, read_between
+from .between import BEYOND, Judge, Pairs, in_the_open, read_between
 from .lines import BLOCK, UNIT, Lines, Ring, find_lines
 from .rays import KNOT, Rays
 from .turns import cost, number_in_parts
@@ -107,7 +107,8 @@ class Slab:
     def read(cls, scroll: Scroll, rays: Rays, heights, judge: Judge, names, light, workers: int) -> "Slab | None":
         """Finds the lines on the rays and reads what lies between them; None where no two lines follow each other.
 
-        `names` are the readings to keep, and `light` is called with the lines for the brightness of air and of papyrus.
+        `names` are the readings to keep, and `light` is called with the lines for the brightness of air and of papyrus. Lines
+        that lie outside the papyrus are left in no patch.
         """
         lines = find_lines(scroll.map, rays, heights, r1=rays.length - BEYOND - KNOT, workers=workers)
         lines.radius = (np.round(lines.radius * FINE) / FINE).astype(np.float32)
@@ -115,7 +116,21 @@ class Slab:
         if ring is None or not len(ring.order()[0]):
             return None
         pairs = read_between(ring, scroll.scan, rays, *light(lines), workers=workers)
-        return cls(ring, pairs.only(names), *judge.costs(pairs, judge.odds(pairs, ring)))
+        slab = cls(ring, pairs.only(names), *judge.costs(pairs, judge.odds(pairs, ring)))
+        slab = slab.without(in_the_open(pairs, ring))
+        return slab if len(slab.pairs.inner) else None
+
+    def without(self, gone: np.ndarray) -> "Slab":
+        """The same slab with these patches (true or false for each) empty and nothing known about them."""
+        ring, p = self.ring, self.pairs
+
+        def kept(a, b, *more):
+            q = ~(gone[a] | gone[b])
+            return tuple(v[..., q] for v in (a, b, *more))
+
+        *pairs, up, down = kept(p.inner, p.outer, p.rays, p.readings.T, self.up, self.down)
+        patch = np.where((ring.patch >= 0) & gone[ring.patch], -1, ring.patch)
+        return Slab(replace(ring, patch=patch, links=kept(*ring.links), seam=kept(*ring.seam)), Pairs(*pairs[:3], pairs[3].T, p.names), up, down)
 
     def arrays(self) -> dict:
         r, p = self.ring, self.pairs

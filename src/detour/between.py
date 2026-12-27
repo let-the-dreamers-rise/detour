@@ -21,6 +21,7 @@ INSIDE = 12  # and at so many places evenly spread between the two lines
 BEYOND = 40  # how far a ray is read beyond its last line
 WEIGHS = 14 / 64  # brightness, 0 air and 1 papyrus, that is taken off before matter is weighed
 HOLLOW, DENSE = 27 / 64, 42 / 64  # below the first it is air, above the second a sheet
+DARK = 0.3  # a patch on which the scan is darker than this lies in the air
 NAMES = [f"inner{int(d):+d}" for d in BEFORE] + [f"outer{-int(d):+d}" for d in BEFORE[::-1]] + [f"inside{k}" for k in range(INSIDE)]
 NAMES += ["gap", "weight", "air", "sheets", "spread", "lines"]
 AROUND = ("gap", "weight", "air", "sheets")  # readings that are also taken from around a pair
@@ -198,6 +199,23 @@ def read_between(ring: Ring, scan, rays: Rays, air: float, papyrus: float, worke
     gap = mean[:, NAMES.index("gap")]
     mean[:, -1] = np.sqrt(np.maximum(mean[:, -1] - gap * gap, 0))
     return Pairs(inner, outer, number_of, np.c_[mean, np.log2(np.maximum(number_of, 1))].astype(np.float32), NAMES)
+
+
+def in_the_open(pairs: Pairs, ring: Ring) -> np.ndarray:
+    """Which patches lie outside the papyrus: in the air, and with nothing but other such patches further out on most of their rays.
+
+    Where a scan is cut out along the roll, the maps show lines along the edge, often a few behind each other.
+    """
+    a, b, rays = pairs.inner, pairs.outer, pairs.rays.astype(float)
+    light = [np.bincount(a, rays * pairs.get(f"inner{d:+d}"), ring.patches) + np.bincount(b, rays * pairs.get(f"outer{d:+d}"), ring.patches) for d in (-2, 0, 2)]
+    seen = np.bincount(a, rays, ring.patches) + np.bincount(b, rays, ring.patches)
+    dark, lines = (seen > 0) & (np.max(light, 0) < DARK * seen), np.bincount(ring.patch[ring.patch >= 0], minlength=ring.patches)
+    out = np.zeros(ring.patches, bool)
+    while True:
+        more = dark & (np.bincount(a, rays * ~out[b], ring.patches) < lines / 2)
+        if np.array_equal(more, out):
+            return out
+        out = more
 
 
 def surroundings(pairs: Pairs, ring: Ring) -> np.ndarray:

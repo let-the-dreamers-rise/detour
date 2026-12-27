@@ -10,6 +10,7 @@ from detour.lines import UNIT
 
 UM = 2 * UNIT  # one voxel is two units
 SHAPE, TURNS, PITCH, CORE, WIDE = (768, 300, 300), 10, 18.0, 66.0, 48
+EDGE = CORE + PITCH * (TURNS + 1) + 9  # where the first line is that the map can show outside the roll
 APART = 6.0  # between the two lines of a sheet that is shown twice. In real maps, lines 8 units apart are mostly two sheets pressed together
 NODES = 20  # values per turn from which the papyrus takes its thickness and its brightness
 THICK, LIGHT = np.random.default_rng(5).normal(size=(2, TURNS * NODES + 2))
@@ -64,11 +65,12 @@ def write_level(folder, volume, chunk, codec):
                 f.write(codec.encode(full) if codec else full.tobytes())
 
 
-def write_scroll(folder, winds, missing=None, twice=None, pressed=False):
+def write_scroll(folder, winds, missing=None, twice=None, pressed=False, edge=0):
     """A scan of a small roll whose papyrus changes along the strip but not with height, the map of its inner face, and its axis.
 
     `missing` and `twice` are a turn and the angles between which the map shows nothing of it, or both of its faces. The `pressed`
-    roll is half as high and wider. Returns the arguments of `detour-roll` that name the three files.
+    roll is half as high and wider. `edge` is a number of lines that the map shows outside the roll, where there is no papyrus.
+    Returns the arguments of `detour-roll` that name the three files.
     """
     shape = (SHAPE[0] // 2, SHAPE[1], SHAPE[2] + 170) if pressed else SHAPE
     scan, surface, rng = np.zeros(shape, "u1"), np.zeros(shape, "u1"), np.random.default_rng(6)
@@ -89,6 +91,8 @@ def write_scroll(folder, winds, missing=None, twice=None, pressed=False):
             if part:
                 here = (turn == part[0]) & (part[1] < a) & (a < part[2])
                 shown = shown | here & (np.abs(depth - APART) < 2) if change else shown & ~here
+        for k in range(edge):
+            shown = shown | (np.abs(r - EDGE - 9 * k) < 2)
         surface[z : z + WIDE] = 255 * shown
     names = [f"{folder}/20260101000000-surface-1-surface-L0-th0.5.zarr", f"{folder}/20260101000000-{UM:.3f}um-1m-80keV-masked.zarr"]
     write_level(names[0], surface, 64, numcodecs.Blosc(cname="zstd", clevel=1))

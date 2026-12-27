@@ -5,7 +5,7 @@ import pytest
 from small_roll import CORE, PITCH, TURNS, UM, radius, round_the_core, write_scroll
 
 from detour.lines import RAYS, UNIT, find_lines
-from detour.rays import KNOT, START, UP, Rays, draw_rays, straight_rays
+from detour.rays import KNOT, START, UP, Rays, Section, draw_rays, straight_rays
 from detour.slabs import open_scroll, reach
 
 HEIGHTS = np.arange(200.0, 500.0, 40.0)
@@ -54,6 +54,46 @@ def test_every_ray_meets_every_turn_once(pressed):
     seam = np.isin(np.arange(len(met)), at[(angle < 0.01) | (angle > 0.99)])  # where a turn ends and the next begins
     assert seam.mean() < 0.1 and np.abs(turn - whole)[~seam[at]].max() * PITCH < 3.5  # a map's voxel is 2 units wide
     assert np.mean((met[~seam, 1:TURNS] == 1).all(1)) > 0.999 and met[~seam, 0].max() == 1 and met[~seam, TURNS].max() == 0
+
+
+def test_no_ray_runs_back_in_a_fold():
+    """A roll folded into a V, of which only the way of the sheets is given. Between its arms, rays at even distances turn round.
+
+    With the balance alone, 4% of all steps lead back and 15% cross the sheets at less than 53 degrees. The arms are thinner
+    than a cell in the middle, so a few rays cannot help it.
+    """
+    size, cells, arm, thick, half = 16.0, 190, 700.0, 500.0, np.radians(25)
+
+    def out(y, x):  # distance from the core, a slit in the form of a V
+        along = [np.clip(s * y * np.sin(half) + x * np.cos(half), 0, arm) for s in (-1, 1)]
+        return np.min([np.hypot(y - s * t * np.sin(half), x - t * np.cos(half)) for s, t in zip((-1, 1), along)], axis=0)
+
+    corner = -cells / 2 * size
+    y, x = np.mgrid[:cells, :cells] * size + size / 2 + corner
+    ny, nx = out(y + 4, x) - out(y - 4, x), out(y, x + 4) - out(y, x - 4)
+    steep, roll = np.maximum(np.hypot(ny, nx), 1e-9), out(y, x) < thick
+    section = Section(corner, corner, size, -nx / steep, ny / steep, roll * np.minimum(steep / 8, 1), roll * size / PITCH)
+    far = arm + thick
+    heat = section.heat(0, 30, far)
+    level, within = section.sheets_within(heat)
+    start = np.interp(0.05, within, level)
+    way, _ = section.rays(section.round(heat, start, 0, 30, far), heat, start, 0, 30, far, 90)
+    away = out(way[..., 0], way[..., 1])
+    square = np.diff(away, axis=1)[(away[:, 1:] < thick - 40) & (away[:, :-1] > 40)] / KNOT
+    assert np.mean(square < 0) < 0.015 and np.mean(square < 0.8) < 0.13
+    assert within[-1] == pytest.approx(thick / PITCH, rel=0.1)
+
+
+def test_no_ray_is_caught_where_a_few_turn_round():
+    """A small whirl near the core of an even field. A ray that was followed round and round it was missing all the way out."""
+    size, cells = 16.0, 120
+    corner, far = -cells / 2 * size, (cells / 2 - 3) * size
+    y, x = np.mgrid[: cells + 1, : cells + 1] * size + corner
+    section = Section(corner, corner, size, *np.zeros((3, cells, cells)), np.full((cells, cells), 0.5))
+    whirl = 0.06 * np.exp(-((y - 240) ** 2 + (x - 48) ** 2) / (2 * 32**2))
+    way, _ = section.rays((section.angle(0, 0) + whirl) % 1, np.minimum(np.hypot(y, x) / far, 1), 0.1, 0, 0, far, 28)
+    away = np.hypot(way[..., 0], way[..., 1])[:, int(START / KNOT) :]
+    assert np.diff(away, axis=1).min() > -2 and away[:, -1].min() > 0.8 * np.median(away[:, -1])
 
 
 def test_rays_go_round_once_in_even_steps(pressed):

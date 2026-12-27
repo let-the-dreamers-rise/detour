@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from small_roll import APART, CORE, PITCH, TURNS, write_scroll
+from small_roll import APART, CORE, EDGE, PITCH, TURNS, write_scroll
 
 from detour.barcode import Likeness
 from detour.between import BEYOND, NAMES, Judge, Pairs, brightness
@@ -13,20 +13,23 @@ from detour.slabs import Slab, open_scroll, slab_heights
 MISSING, TWICE = (6, 0.30, 0.33), (3, 0.60, 0.63)
 
 
-@pytest.fixture(scope="module")
-def slabs(tmp_path_factory):
-    """Two slabs, one on top of the other, the brightness found in them, and the rays."""
-    names = write_scroll(str(tmp_path_factory.mktemp("scroll")), "in", MISSING, TWICE)
+def read(names, *parts):
+    """Slabs that hold these parts of the rows, the brightness found in them, and the rays."""
     scroll = open_scroll(names[0], names[2], names[4])
     heights = slab_heights(scroll, 100, 612)[0]
     rays, light = straight_rays(scroll.axis, heights[0], heights[-1], 400.0 + BEYOND + KNOT), []
 
-    def read(z):
-        return Slab.read(
-            scroll, rays, z, Judge(), Likeness.load().names, lambda lines: light.append(brightness(scroll.scan, rays, lines)) or light[-1], 2
-        )
+    def shown(lines):
+        light.append(brightness(scroll.scan, rays, lines))
+        return light[-1]
 
-    return read(heights[:32]), read(heights[32:]), light, rays
+    return *(Slab.read(scroll, rays, heights[part], Judge(), Likeness.load().names, shown, 2) for part in parts), light, rays
+
+
+@pytest.fixture(scope="module")
+def slabs(tmp_path_factory):
+    """Two slabs, one on top of the other, the brightness found in them, and the rays."""
+    return read(write_scroll(str(tmp_path_factory.mktemp("scroll")), "in", MISSING, TWICE), slice(32), slice(32, None))
 
 
 def true_turns(slab):
@@ -70,6 +73,17 @@ def test_the_count_is_right_where_the_map_is_not(slabs):
     inside = (turn >= 0) & (turn < TURNS) & (slab.ring.patch >= 0)
     assert inside.mean() > 0.99
     assert len(np.unique((found - turn)[inside])) == 1
+
+
+def test_lines_outside_the_papyrus_count_for_nothing(tmp_path):
+    """Maps show lines along the edge of a scan that is cut out, a few behind each other."""
+    slab = read(write_scroll(str(tmp_path), "in", edge=3), slice(16))[0]
+    outside = slab.ring.lines.radius > EDGE - 4
+    assert outside.mean() > 0.15
+    assert np.all(slab.ring.patch[outside] == -1) and np.mean(slab.ring.patch[~outside] >= 0) > 0.99
+    gone = np.setdiff1d(np.arange(slab.ring.patches), slab.ring.patch)
+    known = np.concatenate([slab.pairs.inner, slab.pairs.outer, *slab.ring.links[:2], *slab.ring.seam[:2]])
+    assert len(gone) and not np.isin(known, gone).any()
 
 
 def test_a_slab_comes_back_from_its_arrays(slabs, tmp_path):

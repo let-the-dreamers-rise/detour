@@ -1,8 +1,8 @@
-"""Rays: ways from the core of a scroll to its outside that meet every sheet squarely, whatever shape the roll was pressed into.
+"""Rays: ways from the core of a scroll to its outside that cross every sheet as squarely as they can, whatever shape the roll was pressed into.
 
-Let heat flow easily along the papyrus and badly from sheet to sheet, warm the core and cool the outside. The lines of equal
-heat then follow the sheets, round sharp bends and through folds. A second field, which stays the same across the sheets and
-grows by 1 on the way round, tells the rays apart. Neither field has a place without slope, so every ray gets through.
+Let heat flow easily along the papyrus and badly from sheet to sheet, cool the core and warm the outside. The lines of equal
+heat then follow the sheets, round sharp bends and through folds. A second field, which hardly changes across the sheets and
+grows by 1 on the way round, tells the rays apart. No ray may run back over a sheet that it has crossed.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -18,12 +18,15 @@ RAYS = 1440  # rays per turn
 UP = 128.0  # height between two cross-sections in which the rays are drawn; between them they are interpolated
 KNOT = 32.0  # and between points this far from each other along a ray
 START = 64.0  # distance along a ray at which it leaves the core
-CORE = 60.0  # radius of the disc round the axis that is warmed
+CORE = 60.0  # radius of the disc round the axis that is kept cold
 COARSE = 1.5  # the map is read on its finest level whose voxels are at least this large
 PIXELS = 8  # voxels of that level in one cell of the heat fields, along each side
 PLANES = (-40.0, 0.0, 40.0)  # heights round a cross-section from which the way of the sheets is taken
 LEAK = 1e-3  # how well heat flows from sheet to sheet, along a sheet it is up to 1
 SLANT = 0.1  # how much rays that keep even distances count against rays that meet the sheets squarely
+LEAN = 0.5  # how far a ray may lean over from squarely, as a tangent
+CLOSE = 0.9  # how many rays there must be everywhere along a sheet, as a share of what there would be at even distances
+FIRM, STEPS = 2.0, 20  # how firmly every step towards these two conditions holds on to the last one, and how many steps are taken
 HOLD = 1.0  # how firmly a ray stays where it is in the cross-section next to it
 FIRST = 0.05  # the rays start where this many sheets lie further in
 FAR = 200.0  # largest step that a sheet is thought to make from one ray to the next
@@ -55,8 +58,8 @@ def _flow(ny, nx, along, across) -> np.ndarray:
     return a * xx + b * yy + (c + d) * xy + e * np.broadcast_to(across, nx.shape).ravel()
 
 
-def _settle(flow, corners, held, value, load=0.0, pull=0.0) -> np.ndarray:
-    """The field at the corners of the cells that is in balance. It is `value` where `held`; `pull` ties a corner to nothing with that strength."""
+def _balance(flow, corners, held, value, pull=0.0):
+    """Solves for the field at the corners of the cells that is in balance under a load. It is `value` where `held`; `pull` ties a corner to nothing."""
     n, shape = held.size, held.shape
     rows, cols = np.repeat(corners, 4, 0), np.tile(corners, (4, 1))
     used = flow.any((0, 1))
@@ -67,17 +70,28 @@ def _settle(flow, corners, held, value, load=0.0, pull=0.0) -> np.ndarray:
     number[free] = np.arange(len(free), dtype=np.int32)
     r, c, v = number[rows[:, used]].ravel(), number[cols[:, used]].ravel(), flow.reshape(16, -1)[:, used].ravel()
     known = np.where(held, value, 0.0).ravel()
-    b = np.broadcast_to(np.asarray(load, float).ravel(), (n,))[free].copy()
     q = (r >= 0) & (c < 0)
-    b -= np.bincount(r[q], v[q] * known[cols[:, used].ravel()[q]], len(free))
+    given = np.bincount(r[q], v[q] * known[cols[:, used].ravel()[q]], len(free))
     q = (r >= 0) & (c >= 0)
     m = sp.csc_matrix((v[q], (r[q], c[q])), (len(free), len(free)))
     if np.any(pull):
         m = m + sp.diags(np.broadcast_to(np.asarray(pull, float).ravel(), (n,))[free])
-    solved = splu(m.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True}).solve(b)
-    out = np.where(held, value, np.nan).ravel()
-    out[free] = solved
-    return out.reshape(shape)
+    solver = splu(m.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+
+    def under(load=0.0) -> np.ndarray:
+        out = np.where(held, value, np.nan).ravel()
+        out[free] = solver.solve(np.broadcast_to(np.asarray(load, float).ravel(), (n,))[free] - given)
+        return out.reshape(shape)
+
+    return under
+
+
+def _allowed(lean, turn, least):
+    """The slopes nearest to these, across the sheets and along them, with which a ray leans over by no more than `LEAN` and has the next one near."""
+    more, size = turn - least, 1 + LEAN * LEAN
+    fine = np.abs(lean) <= LEAN * more
+    more = np.where(fine, more, np.maximum(LEAN * np.abs(lean) + more, 0.0) / size)
+    return np.where(fine, lean, np.sign(lean) * LEAN * more), more + least
 
 
 @dataclass
@@ -124,17 +138,21 @@ class Section:
         apart = np.hypot(i - cy, j - cx) * self.size
         outside = apart >= far
         held = outside | (apart <= max(CORE, 0.8 * self.size))
-        return _settle(_flow(self.ty, self.tx, LEAK + self.clear**2, LEAK), _corners(h, w), held, np.where(outside, 1.0, 0.0))
+        return _balance(_flow(self.ty, self.tx, LEAK + self.clear**2, LEAK), _corners(h, w), held, np.where(outside, 1.0, 0.0))()
 
-    def sheets_within(self, heat: np.ndarray, bins: int = 500) -> tuple[np.ndarray, np.ndarray]:
-        """Some values of the heat, and how many sheets lie further in than each: the length of sheet between two lines of equal heat over that of the lines."""
+    def lines(self, heat: np.ndarray, bins: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Some values of the heat, between which of them every cell lies (-1 for none), and how long a line of equal heat is there, in cells."""
         middle = (heat[:-1, :-1] + heat[:-1, 1:] + heat[1:, :-1] + heat[1:, 1:]).ravel() / 4
-        steep = np.hypot(*_slope(heat)).ravel()
         level = np.unique(np.quantile(middle[(middle > 0) & (middle < 1)], np.linspace(0, 1, bins + 1)))
         at = np.digitize(middle, level) - 1
-        q = (at >= 0) & (at < len(level) - 1) & (middle < 1)
-        length = np.bincount(at[q], self.sheet.ravel()[q], len(level) - 1)
-        line = np.bincount(at[q], steep[q], len(level) - 1) / np.diff(level)
+        at[(at >= len(level) - 1) | (middle >= 1)] = -1
+        q = at >= 0
+        return level, at, np.bincount(at[q], np.hypot(*_slope(heat)).ravel()[q], len(level) - 1) / np.diff(level)
+
+    def sheets_within(self, heat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Some values of the heat, and how many sheets lie further in than each: the length of sheet between two lines of equal heat over that of the lines."""
+        level, at, line = self.lines(heat, 500)
+        length = np.bincount(at[at >= 0], self.sheet.ravel()[at >= 0], len(level) - 1)
         return level, np.r_[0, np.cumsum(length / np.maximum(line, 1.0))]
 
     def angle(self, y: float, x: float) -> np.ndarray:
@@ -147,7 +165,11 @@ class Section:
     def round(self, heat: np.ndarray, start: float, y: float, x: float, far: float, before: tuple | None = None) -> np.ndarray:
         """Which ray every corner lies on, as a share of a turn from x towards y; NaN further in than `start` and beyond `far`.
 
-        `before` holds this field in the cross-section next to this one, on the same corners, and y and x of the axis there.
+        Rays that meet the sheets squarely run together where a sheet bends one way and apart where it bends the other way. Rays at
+        even distances run along the sheets there, or even back over them. The field weighs one against the other, under two
+        conditions in every cell: no ray leans over by more than `LEAN`, and none is left far from the next one. They are met by
+        turns with the balance of the field (alternating directions, Boyd and others 2011). `before` holds this field in the
+        cross-section next to this one, on the same corners, and y and x of the axis there.
         """
         h, w = self.clear.shape
         cy, cx = self.corner(y, x)
@@ -156,24 +178,40 @@ class Section:
         used = (top > start) & (np.hypot(i + 0.5 - cy, j + 0.5 - cx) * self.size < far)
         gy, gx = _slope(heat.astype(float))
         steep = np.maximum(np.hypot(gy, gx), 1e-300)
+        gy, gx = (gy / steep).ravel(), (gx / steep).ravel()
         area = np.searchsorted(np.sort(top[used]), top) + 1.0  # cells further in: rays shall keep even distances most of all far out
-        weight = np.where(used, area / used.sum(), 0.0)
-        flow, corners = _flow(gy / steep, gx / steep, weight, SLANT * weight), _corners(h, w)
+        weight = np.where(used, area / used.sum(), 0.0).ravel()
+        _, at, line = self.lines(heat, 200)
+        least = np.where(at >= 0, CLOSE / np.maximum(ndi.gaussian_filter1d(line, 2, mode="nearest"), 1.0)[at], 0.0)
+        flow, corners = _flow(gy, gx, (1 + FIRM) * weight, (SLANT + FIRM) * weight), _corners(h, w)
         over = ((i == int(np.floor(cy))) & (j + 0.5 > cx) & used).ravel()  # the cells where a turn ends and the next begins
         shift = np.zeros((4, h * w))
         shift[2:, over] = 1.0
-        load = -np.bincount(corners.ravel(), np.einsum("ijc,jc->ic", flow, shift).ravel(), (h + 1) * (w + 1))
+        load = -np.bincount(corners.ravel(), np.einsum("ijc,jc->ic", flow, shift).ravel(), heat.size)
         angle, held = self.angle(y, x), np.zeros(heat.shape, bool)
         if before is None:
             held.ravel()[corners[0, np.flatnonzero(used)[-1]]] = True
-            out = _settle(flow, corners, held, np.zeros(heat.shape), load)
-            known = np.isfinite(out)
-            return out - np.angle(np.exp(2j * np.pi * (out - angle)[known]).mean()) / (2 * np.pi)
-        known = np.isfinite(before[0])
-        value = np.where(known, before[0], 0.0) + np.round(angle - self.angle(*before[1]))  # the turn ends elsewhere there
-        share = np.bincount(corners.ravel(), np.tile(weight.ravel() / 4, 4), held.size).reshape(held.shape)
-        pull = np.where(known, HOLD * share * (self.size / UP) ** 2, 0.0)
-        return _settle(flow, corners, held, 0.0, load + (pull * value).ravel(), pull)
+            under = _balance(flow, corners, held, np.zeros(heat.shape))
+        else:
+            known = np.isfinite(before[0])
+            value = np.where(known, before[0], 0.0) + np.round(angle - self.angle(*before[1]))  # the turn ends elsewhere there
+            share = np.bincount(corners.ravel(), np.tile(weight / 4, 4), held.size).reshape(held.shape)
+            pull = np.where(known, HOLD * share * (self.size / UP) ** 2, 0.0)
+            under, load = _balance(flow, corners, held, 0.0, pull), load + (pull * value).ravel()
+
+        (bx, by), wish, owed = BEND, np.zeros((2, h * w)), np.zeros((2, h * w))  # slopes across the sheets and along them
+        for _ in range(STEPS):
+            lean, turn = FIRM * weight * (wish - owed)
+            push = np.multiply.outer(by, lean * gy + turn * gx) + np.multiply.outer(bx, lean * gx - turn * gy)
+            out = under(load + np.bincount(corners.ravel(), push.ravel(), heat.size))
+            at_corners = np.nan_to_num(out).ravel()[corners] + shift
+            dy, dx = by @ at_corners, bx @ at_corners
+            slopes = np.stack([dy * gy + dx * gx, dy * gx - dx * gy])
+            wish = np.stack(_allowed(*(slopes + owed), least))
+            owed += slopes - wish
+        if before is None:
+            out -= np.angle(np.exp(2j * np.pi * (out - angle)[np.isfinite(out)]).mean()) / (2 * np.pi)
+        return out
 
     def rays(self, ray: np.ndarray, heat: np.ndarray, start: float, y: float, x: float, far: float, knots: int) -> tuple[np.ndarray, int]:
         """The points of every ray (rays x knots x (y, x)), and how many knots are needed to hold all sheets."""
@@ -197,16 +235,20 @@ def _bilinear(f, y, x):
 
 
 @numba.njit(cache=True, nogil=True)
-def _inwards(ray, heat, y, x, share, start, step, out):
-    """Follows the line where `ray` is `share` from (y, x) inwards to where the heat is `start`; the points go to `out`, their number is returned."""
+def _inwards(ray, heat, y, x, share, start, step, out, limit):
+    """Follows the line where `ray` is `share` from (y, x) inwards to where the heat is `start`, and leaves out every part that leads back outwards.
+
+    The points go to `out`. Their number is returned, 0 if the line is not there after `limit` steps: in a narrow bend it can go round for ever.
+    """
     h, w = ray.shape[0] - 1, ray.shape[1] - 1
-    n, warm = 0, 1.0
-    while n < len(out) and 0 <= y < h and 0 <= x < w:
+    n, least = 0, np.inf
+    for _ in range(limit):
         i, j = int(y), int(x)
         a = ray[i, j]
         b, c, d = ray[i, j + 1], ray[i + 1, j], ray[i + 1, j + 1]
-        core = np.isnan(a + b + c + d)
-        if not core:
+        gy = gx = 0.0
+        size = 1.0
+        if not np.isnan(a + b + c + d):
             b, c, d = b - np.round(b - a), c - np.round(c - a), d - np.round(d - a)
             u, v = y - i, x - j
             gy, gx = (c - a) * (1 - v) + (d - b) * v, (b - a) * (1 - u) + (d - c) * u
@@ -214,20 +256,25 @@ def _inwards(ray, heat, y, x, share, start, step, out):
             off = share - ((a * (1 - v) + b * v) * (1 - u) + (c * (1 - v) + d * v) * u)
             off = min(max((off - np.round(off)) / size, -step), step)
             y, x = y + off * gy / size, x + off * gx / size
-        before, warm = warm, _bilinear(heat, y, x) if 0 <= y < h and 0 <= x < w else warm
-        out[n, 0], out[n, 1] = y, x
-        n += 1
-        if core or warm <= start:
-            if n > 1 and before > start >= warm:
+            if not (0 <= y < h and 0 <= x < w):
+                return 0
+        warm = _bilinear(heat, y, x)
+        if warm < least:
+            out[n, 0], out[n, 1] = y, x
+            n += 1
+            if warm <= start:
                 low, high = 0.0, 1.0
-                for _ in range(20):
+                for _ in range(20 if n > 1 else 0):
                     f = (low + high) / 2
                     y, x = out[n - 2, 0] * (1 - f) + out[n - 1, 0] * f, out[n - 2, 1] * (1 - f) + out[n - 1, 1] * f
                     low, high = (f, high) if _bilinear(heat, y, x) > start else (low, f)
                 out[n - 1, 0], out[n - 1, 1] = y, x
-            break
+                return n if n > 1 else 0
+            least = warm
         y, x = y + step * gx / size, x - step * gy / size
-    return n
+        if not (0 <= y < h and 0 <= x < w) or gy == gx == 0.0:
+            return 0
+    return 0
 
 
 def _on_rim(ray: np.ndarray, rim: np.ndarray) -> np.ndarray:
@@ -249,16 +296,21 @@ def _on_rim(ray: np.ndarray, rim: np.ndarray) -> np.ndarray:
 
 @numba.njit(cache=True, nogil=True)
 def _trace(ray, heat, first, start, knots, gap, step):
-    """The points of every ray, `gap` apart from the core outwards, in cells, and how many of them lie before its end."""
+    """The points of every ray, `gap` apart from the core outwards, in cells, and how many of them lie before its end.
+
+    A ray that does not get to the core is laid between the next ones on both sides that do.
+    """
     rays = len(first)
     way, ends = np.empty((rays, knots, 2), np.float32), np.zeros(rays, np.int32)
     path = np.empty((int(40 * ray.shape[0] / step), 2))
     for q in range(rays):
-        n = _inwards(ray, heat, first[q, 0], first[q, 1], q / rays, start, step, path)
+        n = _inwards(ray, heat, first[q, 0], first[q, 1], q / rays, start, step, path, len(path))
+        if n == 0:
+            continue
         path[:n] = path[:n][::-1].copy()
         k, gone = int(START / KNOT), 0.0
         s = min(4, n - 1)
-        dy, dx = (path[s, 0] - path[0, 0], path[s, 1] - path[0, 1]) if n > 1 else (0.0, 1.0)
+        dy, dx = path[s, 0] - path[0, 0], path[s, 1] - path[0, 1]
         size = max(np.hypot(dy, dx), 1e-9)
         dy, dx = dy / size, dx / size
         for m in range(k + 1):
@@ -276,6 +328,12 @@ def _trace(ray, heat, first, start, knots, gap, step):
         dy, dx = way[q, m - 1, 0] - way[q, m - 2, 0], way[q, m - 1, 1] - way[q, m - 2, 1]
         for e in range(m, knots):
             way[q, e, 0], way[q, e, 1] = way[q, e - 1, 0] + dy, way[q, e - 1, 1] + dx
+    there = np.flatnonzero(ends)
+    for q in np.flatnonzero(ends == 0) if len(there) else there:
+        i = np.searchsorted(there, q)
+        a, b = there[i - 1], there[i % len(there)]
+        f = np.float32((q - a) % rays / max((b - a) % rays, 1))
+        way[q], ends[q] = way[a] * (1 - f) + way[b] * f, min(ends[a], ends[b])
     return way, ends
 
 
