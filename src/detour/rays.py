@@ -110,10 +110,10 @@ class Section:
     sheet: np.ndarray  # length of sheet in every cell, in cells
 
     @classmethod
-    def of(cls, images, top: float, left: float, size: float) -> "Section":
-        """`images` are planes of the map near one height, whose sides are multiples of `PIXELS`."""
+    def of(cls, images, top: float, left: float, size: float, pixels: int = PIXELS) -> "Section":
+        """`images` are planes of the map near one height, whose sides are multiples of `pixels`, the voxels along a side of a cell."""
         _, h, w = images.shape
-        h, w = h // PIXELS, w // PIXELS
+        h, w = h // pixels, w // pixels
         total = np.zeros((4, h, w))
         for image in images:
             image = image.astype(np.float32) / 255
@@ -121,14 +121,14 @@ class Section:
             near = ndi.gaussian_filter(image, 0.7)
             edge = np.hypot(np.diff(near, axis=0, append=0), np.diff(near, axis=1, append=0))
             for k, v in enumerate((gy * gy, gx * gx, gy * gx, edge)):
-                total[k] += v.reshape(h, PIXELS, w, PIXELS).mean((1, 3)) / len(images)
+                total[k] += v.reshape(h, pixels, w, pixels).mean((1, 3)) / len(images)
         yy, xx, yx = (ndi.gaussian_filter(v, 1.0) for v in total[:3])
         size2, whole = np.hypot(xx - yy, 2 * yx), xx + yy
         some = whole > 0.05 * whole.max(initial=0)
         usual = np.median(whole[some]) if some.any() else 1.0
         clear = size2 / np.maximum(whole, 1e-12) * np.minimum(4 * whole / usual, 1)
         normal = 0.5 * np.arctan2(2 * yx, xx - yy)
-        return cls(top, left, size, np.cos(normal), -np.sin(normal), clear, total[3] * PIXELS / 2)
+        return cls(top, left, size, np.cos(normal), -np.sin(normal), clear, total[3] * pixels / 2)
 
     def corner(self, y, x):
         """A point in cells, counted from the first corner."""

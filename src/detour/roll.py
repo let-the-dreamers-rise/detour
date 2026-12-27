@@ -42,6 +42,7 @@ from .slabs import (
 from .spiral import fit_level, numbered_points, write_fit_inputs, write_numbers
 from .tifxyz import even_columns, surface_area, write_surface
 from .turns import cost, number
+from .umbilicus import find_axis
 from .volume import web_address
 from .windings import write_windings
 
@@ -362,12 +363,16 @@ def run(args) -> dict:
         raise ValueError("--workers must be at least 1.")
     scroll = open_scroll(args.map, args.scan, args.axis, args.voxel_um)
     pace = scroll.pace
-    slabs = slab_heights(scroll, *(None if z is None else z / pace for z in (args.z0, args.z1)))
+    low, high = (None if z is None else z / pace for z in (args.z0, args.z1))
+    if scroll.axis is None:
+        scroll.axis = find_axis(scroll.map, low or 0.0, np.inf if high is None else high, args.workers)
+        say(f"axis found from z {scroll.axis.z[0] * pace:.0f} to {scroll.axis.z[-1] * pace:.0f}")
+    slabs = slab_heights(scroll, low, high)
     heights = np.concatenate(slabs)
     ends = [float(heights[0] * pace), float(heights[-1] * pace)]
     say(f"z {ends[0]:.0f} to {ends[1]:.0f}: {len(slabs)} slab{'s' * (len(slabs) > 1)} of up to 19 mm")
     say(f"the map is read at {scroll.map.size * UNIT:.1f} µm, the scan at {scroll.scan.size * UNIT:.1f} µm")
-    inputs = {"map": args.map, "scan": args.scan, "axis": web_address(args.axis) or os.path.abspath(args.axis)}
+    inputs = {"map": args.map, "scan": args.scan, "axis": (web_address(args.axis) or os.path.abspath(args.axis)) if args.axis else "found"}
     inputs |= {"heights": ends, "voxel size": UNIT / pace, "judge": args.judge, "straight rays": args.straight}
     work = Work(os.path.join(args.out, "work"), inputs)
     count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
@@ -395,7 +400,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-roll", description="Count the turns of a scroll and write it as one numbered strip of papyrus.")
     p.add_argument("map", help="OME-Zarr surface prediction of the whole scroll: a folder, an https:// address or s3://bucket/key")
     p.add_argument("--scan", required=True, help="the CT scan that the prediction was made from")
-    p.add_argument("--axis", required=True, help="umbilicus JSON with control_points, in voxels of the scan: a file or an address")
+    p.add_argument("--axis", help="umbilicus JSON with control_points, in voxels of the scan: a file or an address (default: found)")
     p.add_argument("-o", "--out", required=True, help="folder for the strip; a run that was stopped goes on where it was")
     p.add_argument("--z0", type=float, help="lowest height, in voxels of the scan (default: where the axis begins)")
     p.add_argument("--z1", type=float, help="greatest height (default: where the axis ends)")

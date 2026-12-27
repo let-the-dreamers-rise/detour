@@ -12,6 +12,7 @@ import uuid
 
 import numpy as np
 
+from .axis import control_points
 from .lines import UNIT
 from .rays import RAYS, Rays
 from .tifxyz import even_columns, frame, write_surface
@@ -127,8 +128,7 @@ def write_fit_inputs(out: str, scroll, map_path: str, seam: int, radius, heights
     scale = scroll.pace / 2**level
     settings = {"fit_volume_level": level, "z_begin": int(np.ceil(heights[0] * scale)), "z_end": int(heights[-1] * scale)}
     settings |= {f"input_use_{name}": False for name in UNUSED}
-    points = [{"x": x * scroll.pace, "y": y * scroll.pace, "z": z * scroll.pace} for x, y, z in zip(axis.x, axis.y, axis.z)]
-    for name, value in (("spiral-inputs", manifest), ("spiral-settings", settings), ("umbilicus", {"control_points": points})):
+    for name, value in (("spiral-inputs", manifest), ("spiral-settings", settings), ("umbilicus", {"control_points": control_points(axis, scroll.pace)})):
         with open(os.path.join(out, f"{name}.json"), "w") as f:
             json.dump(value, f, indent=2)
     return manifest

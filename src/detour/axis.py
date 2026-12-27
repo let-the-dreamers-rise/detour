@@ -23,6 +23,11 @@ class Axis:
         return np.c_[np.interp(z, self.z, self.x), np.interp(z, self.z, self.y)]
 
 
+def control_points(axis: Axis, times: float = 1.0) -> list[dict]:
+    """The points of an axis as an umbilicus file holds them, with all lengths multiplied by `times`."""
+    return [{"x": x * times, "y": y * times, "z": z * times} for x, y, z in zip(axis.x.tolist(), axis.y.tolist(), axis.z.tolist())]
+
+
 def load_axis(path: str, divide: float = 1.0) -> Axis:
     """An umbilicus JSON file, here or on the web, with `control_points` of x, y, z; `divide` maps them into prediction voxels."""
     address = web_address(path)

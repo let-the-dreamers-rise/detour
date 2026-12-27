@@ -34,7 +34,7 @@ class Scroll:
 
     map: View
     scan: View
-    axis: Axis
+    axis: Axis | None  # None until it is found
     pace: float  # voxels of the scan in one unit
     finer: int  # voxels of the scan along one of the map's finest level
 
@@ -52,7 +52,7 @@ def _nearest_level(volume: Prediction, start: int, um: float, wanted: float) -> 
     return View.of(volume, depth - start, depth, UNIT / um)
 
 
-def open_scroll(map_path: str, scan_path: str, axis_path: str, um: float | None = None) -> Scroll:
+def open_scroll(map_path: str, scan_path: str, axis_path: str | None = None, um: float | None = None) -> Scroll:
     um = um or voxel_size(scan_path)
     if not um or um <= 0:
         raise ValueError("The scan's name does not say how large its voxels are. Give their size with --voxel-um.")
@@ -64,7 +64,8 @@ def open_scroll(map_path: str, scan_path: str, axis_path: str, um: float | None 
             f"The map {surfaces.shape} (level {start}) and the scan {scan.shape} fill different boxes. Use the scan the map was made from."
         )
     pace = UNIT / um
-    return Scroll(_nearest_level(surfaces, start, um, UNIT), _nearest_level(scan, 0, um, 2 * UNIT), load_axis(axis_path, pace), pace, 2**start)
+    axis = load_axis(axis_path, pace) if axis_path else None
+    return Scroll(_nearest_level(surfaces, start, um, UNIT), _nearest_level(scan, 0, um, 2 * UNIT), axis, pace, 2**start)
 
 
 def slab_heights(scroll: Scroll, low: float | None = None, high: float | None = None) -> list[np.ndarray]:

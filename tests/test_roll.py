@@ -357,9 +357,9 @@ def test_wrong_inputs_are_named(counted, tmp_path, capsys):
         assert words in capsys.readouterr().err
 
 
-def test_a_pressed_roll_is_counted_too(tmp_path):
+def test_a_pressed_roll_is_counted_too_and_needs_no_axis(tmp_path):
     """Straight rays from its middle run along the sheets where these turn back."""
-    args = [*write_scroll(str(tmp_path), "out", pressed=True), "-o", str(tmp_path / "out"), "--winds", "out", "--workers", "2"]
+    args = [*write_scroll(str(tmp_path), "out", pressed=True)[:3], "-o", str(tmp_path / "out"), "--winds", "out", "--workers", "2"]
     assert roll.main(args) == 0
     names = sorted(os.listdir(tmp_path / "out/turns"))
     first = int(names[0][1:])
