@@ -1,6 +1,6 @@
 # DETOUR
 
-DETOUR counts the turns of a rolled scroll. From a CT scan, a surface prediction and the scroll's axis it gives every piece of papyrus the number of its turn. It needs no marks made by hand and no graphics card. It writes the turns as surfaces that VC3D opens, everything that the official spiral fitter asks for on a new scroll, and flat layers for the ink models.
+DETOUR counts the turns of a rolled scroll. From a CT scan and a surface prediction it gives every piece of papyrus the number of its turn. It finds the core of the scroll by itself, and it needs no marks made by hand and no graphics card. It writes the turns as surfaces that VC3D opens, everything that the official spiral fitter asks for on a new scroll, and flat layers for the ink models.
 
 ![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](docs/sealed.jpg)
 
@@ -9,6 +9,7 @@ DETOUR counts the turns of a rolled scroll. From a CT scan, a surface prediction
 - **Over ten turns, 97.5% of its turn numbers are right** on a hand-checked sheet of PHerc. Paris 4. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces put 95.6% of that sheet on the right turn,** with no hand marks and no graphics card. The two official spiral fits, which had both, reach 96.8% and 99.3%, and run through air five times as often.
 - **All 37 published layers of PHerc. 0139** get the right number.
+- **It needs two public files,** the scan and its surface prediction. All 13 sealed scrolls have both. Six of them have no official axis file, and DETOUR [finds the axis](#the-axis-without-hand-marks) about as well as people do by hand.
 - **It runs on four CPU cores:** 8 to 25 minutes for one to two centimetres of a scroll.
 - **The official import and spiral fitter take its files as they are.** They give the fitter what it lacks for a new scroll.
 
@@ -17,6 +18,7 @@ A scroll is one long sheet, wound up. Good tools already trace pieces of it, but
 | Command | What it does |
 |---|---|
 | [`detour-roll`](#count-the-turns-of-a-scroll) | numbers the turns of a scroll, or of a part of its height, and writes the numbered strip and the [input for the spiral fitter](#start-the-official-spiral-fitter-on-a-new-scroll) |
+| [`detour-axis`](#find-the-axis-alone) | finds the axis of a scroll (umbilicus) in its surface prediction. `detour-roll` does this by itself |
 | [`detour-layers`](#lay-turns-flat-for-the-ink-models) | lays turns flat, as the layers that the public ink models take |
 | [`detour`](#trace-single-sheets) | traces single sheets round the places where two of them touch |
 | [`detour-join`](#join-blocks) | joins sheets that were traced block by block |
@@ -27,7 +29,7 @@ All scans, surface predictions, axes, marks and hand-checked sheets here are Ves
 
 ### Turn numbers, against the official winding model
 
-On its default settings the official [spiral fitter](https://github.com/ScrollPrize/villa/tree/main/spiral-fitting) refuses to start without turn numbers (`winding_inference`). It has another mode that does without them, and its tutorial calls a fit in that mode the usual first step, because making the numbers "takes a winding model and an existing spiral fit". In the public bucket only PHerc. Paris 4 has them. [windcon](https://github.com/praysimanjuntak/windcon) has published a set for PHerc. 0332, made with the official model on a rented graphics card after a first fit. `detour-roll` makes them for any scroll that has an axis, with no first fit.
+On its default settings the official [spiral fitter](https://github.com/ScrollPrize/villa/tree/main/spiral-fitting) refuses to start without turn numbers (`winding_inference`). It has another mode that does without them, and its tutorial calls a fit in that mode the usual first step, because making the numbers "takes a winding model and an existing spiral fit". In the public bucket only PHerc. Paris 4 has them. [windcon](https://github.com/praysimanjuntak/windcon) has published a set for PHerc. 0332, made with the official model on a rented graphics card after a first fit. `detour-roll` makes them for any scroll that has a surface prediction, with no first fit.
 
 PHerc. Paris 4 also has a sheet of 48 turns that people checked by hand. Two crossings of one ray with this sheet should differ by as many turns as lie between them:
 
@@ -76,9 +78,55 @@ In 17.9 mm of the height of PHerc. 0139, DETOUR gave all 37 published layers (w0
 
 The judge that comes with DETOUR has learned from this scroll too. With it the 37 layers are right as well, and there are 118 turns: two more inside the first published layer and seven more outside the last one, where nothing can be checked. So take the outermost turns of this scroll as uncertain.
 
+### The axis, without hand marks
+
+Every tool that counts turns has to know where the core of the roll is, at every height. The official axis files (umbilicus) were made by hand, with 49 to 391 points per scroll, and six of the 13 sealed scrolls have no official one. DETOUR finds the axis in the surface prediction, in at most three minutes per scroll. It warms the papyrus of a cross-section evenly in the computer and keeps the outside cold. Heat runs easily along a sheet and badly from one sheet to the next, so a place gets the warmer, the more turns lie around it, whatever shape the roll was pressed into. The axis is the smoothest path through the warmest places of all heights.
+
+![The 13 sealed scrolls, coloured by warmth, with the axis that DETOUR found and the one made by hand](docs/cores.jpg)
+
+*The 13 sealed scrolls of the 2027 Grand Prize at the middle of their height, all at one scale. The redder, the warmer. Cross: the axis that DETOUR found. Circle: the official one. Square: one that a volunteer, [Aleksei Drobkov](https://github.com/AlexeyDrobkovStrikesBack/herculaneum-umbilici), made by hand.*
+
+From the middle of a roll a straight ray meets as many sheets as the ray that runs the other way. [`benchmarks/known_axis.py`](benchmarks/known_axis.py) counts them every 10 mm of the height, in the inner half of the roll. Half of the difference says how many sheets an axis lies off the middle:
+
+| 16 scrolls | made by hand | DETOUR | official automatic tool |
+|---|---|---|---|
+| sheets off the middle, typical scroll | 5.0 | 4.5 | 4.3 |
+| the same, worst scroll | 22.5 | 9.5 | 21.0 |
+| distance from the hand-made axis, typical scroll | | 1.3 mm | 1.4 mm |
+
+So DETOUR's axis is about as good as one made by hand, and about as good as that of the official automatic tool. That tool, `vc_gen_umbilicus`, reads the scan's normal grids, which are one more set of files. DETOUR reads only the map that it counts on. The measure takes the inner half of the roll from DETOUR's own heat map, which may favour DETOUR a little.
+
+<details>
+<summary>All 16 scrolls</summary>
+
+Median over the heights, and in brackets the value that 90% of the heights stay under. "∞": at more than a tenth of the heights the axis lies outside the inner half of the roll. By its construction DETOUR's axis cannot lie there. The official tool ran with `--uncrush 1.5 --zfit 500` on every 256th slice.
+
+| Scroll | Heights | Sheets off: by hand | DETOUR | official tool | mm from the hand-made axis: DETOUR | official tool |
+|---|---|---|---|---|---|---|
+| PHerc. 0125 | 17 | 3.0 (10.0) | 2.5 (8.0) | 2.5 (8.2) | 0.8 (1.2) | 0.7 (2.3) |
+| PHerc. 0191 ★ | 16 | 6.2 (∞) | 5.9 (12.0) | 7.5 (∞) | 1.8 (8.0) | 2.9 (5.9) |
+| PHerc. 0211 | 16 | 5.9 (14.2) | 4.2 (10.5) | 3.0 (10.0) | 1.0 (5.9) | 0.7 (6.5) |
+| PHerc. 0257 ★ | 14 | 5.4 (11.8) | 4.9 (9.0) | 4.8 (7.0) | 1.0 (2.9) | 1.4 (3.9) |
+| PHerc. 0268 ★ | 7 | 22.5 (∞) | 9.5 (18.0) | 21.0 (∞) | 6.5 (16.4) | 3.5 (6.6) |
+| PHerc. 0332 | 7 | 1.5 (2.5) | 1.5 (4.5) | 1.2 (2.2) | 0.7 (1.5) | 0.5 (0.5) |
+| PHerc. 0358 | 11 | 9.0 (15.5) | 5.0 (14.8) | 5.2 (14.0) | 1.5 (4.4) | 1.4 (5.2) |
+| PHerc. 0800 | 18 | 9.4 (∞) | 8.4 (16.2) | 5.8 (18.5) | 1.7 (5.0) | 1.4 (3.6) |
+| PHerc. 0813 | 14 | 10.1 (21.5) | 7.2 (14.2) | 6.6 (12.8) | 2.3 (6.7) | 1.7 (7.8) |
+| PHerc. 0826 | 13 | 3.0 (9.2) | 4.5 (7.0) | 3.0 (21.8) | 1.7 (2.5) | 2.1 (6.3) |
+| PHerc. 1203 | 16 | 5.9 (21.0) | 4.6 (11.0) | 4.2 (9.8) | 1.0 (3.0) | 1.5 (2.5) |
+| PHerc. 1218 ★ | 18 | 4.6 (11.5) | 4.2 (10.5) | 3.5 (11.5) | 0.8 (2.0) | 1.2 (3.3) |
+| PHerc. 1447 ★ | 18 | 3.4 (19.8) | 3.6 (15.0) | 3.6 (18.8) | 2.0 (3.1) | 1.1 (3.3) |
+| PHerc. 1451 | 13 | 2.0 (5.0) | 1.5 (2.0) | 1.5 (5.2) | 1.1 (2.0) | 0.5 (1.5) |
+| PHerc. 1545 ★ | 16 | 4.6 (10.5) | 4.5 (10.8) | 4.4 (9.5) | 0.9 (2.5) | 1.0 (1.7) |
+| PHerc. MAN B | 16 | 1.5 (2.2) | 1.5 (3.8) | 17.1 (∞) | 2.8 (4.7) | 4.2 (18.9) |
+
+The hand-made axis is the official one, or Aleksei Drobkov's (marked with a star).
+
+</details>
+
 ### Sealed scrolls of the 2027 Grand Prize
 
-Seven of the 13 sealed scrolls have the three public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125, in the picture at the top, was pressed flat, to about 68 by 36 mm, and both ends are folded over.
+All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125, in the picture at the top, was pressed flat, to about 68 by 36 mm, and both ends are folded over.
 
 ![13 mm of a fold of PHerc. 0125: the scan, and the turns](docs/sealed_fold.jpg)
 
@@ -88,7 +136,7 @@ Seven of the 13 sealed scrolls have the three public files that `detour-roll` ne
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
-- **Where nothing can check it.** DETOUR compares different heights of a scroll with each other (see step 5 below). That shows whether they agree. It does not prove that they are right.
+- **Where nothing can check it.** DETOUR compares different heights of a scroll with each other (see step 6 below). That shows whether they agree. It does not prove that they are right.
 
 ## Install
 
@@ -108,7 +156,7 @@ detour-roll $S/representations/predictions/surfaces/20260102150214-surface-20260
     --z0 11900 --z1 19600 -o strip
 ```
 
-This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. It needs three public files: a surface prediction, the scan it was made from, and the scroll's axis. A run that was stopped goes on where it was.
+This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. Leave out `--axis` too, and DETOUR finds the scroll's axis itself: the command then needs only the surface prediction and the scan it was made from. A run that was stopped goes on where it was.
 
 | In the output folder | What it holds |
 |---|---|
@@ -123,6 +171,7 @@ Turn 0 is the innermost one that was found, so the numbers differ from another c
 | Option | What it does |
 |---|---|
 | `--z0`, `--z1` | the heights to number, in voxels of the scan |
+| `--axis` | an umbilicus file to use instead of the axis that the command finds |
 | `--winds in` or `out` | which way the papyrus winds, if the command says that it cannot tell |
 | `--straight` | sends straight rays out from the axis. That is faster, and as good on a roll that was never crushed |
 | `--voxel-um` | the voxel size, for a scan whose name does not hold it |
@@ -131,22 +180,24 @@ Turn 0 is the innermost one that was found, so the numbers differ from another c
 
 ### How it works
 
-1. **Rays that bend.** A crushed roll is not round, and a straight ray from its axis runs along some sheets instead of across them. DETOUR treats the scan as something that conducts heat well along the papyrus and badly from sheet to sheet, keeps the core cold and the outside warm, and sends 1,440 rays from the core outwards so that they cross the lines of equal heat. They meet the sheets squarely, in folds too.
+1. **Axis.** Unless an axis is given, DETOUR [finds it](#the-axis-without-hand-marks) as the warmest place of the evenly heated roll.
+2. **Rays that bend.** A crushed roll is not round, and a straight ray from its axis runs along some sheets instead of across them. DETOUR treats the scan as something that conducts heat well along the papyrus and badly from sheet to sheet, keeps the core cold and the outside warm, and sends 1,440 rays from the core outwards so that they cross the lines of equal heat. They meet the sheets squarely, in folds too.
 
    ![A cross-section of PHerc. 0125 with straight rays from its axis, and with DETOUR's rays](docs/rays.jpg)
 
-2. **Lines.** Each place where a ray meets the surface prediction is a line. The rays also say how far out a sheet should be on the next ray and on the next height, and lines are linked where they are found there. Linked lines form small patches.
-3. **Judge.** Between two lines that follow each other lies one turn, or none (one sheet that has split), or two (a sheet that the prediction missed). A small model of boosted trees reads the gap, the amount of papyrus and what lies around the place, and gives each answer its odds.
-4. **Count.** One exact optimisation gives every patch in the scroll its turn, at all heights together, so that the numbers fit the odds and break the fewest links. No place is numbered before another, so a crushed part cannot drag the rest along.
-5. **Barcode.** Every place along the strip has its own amount of papyrus and its own brightness, and keeps them over the whole height of the scroll. Where one height has lost a turn, its barcode no longer lines up with the others. That goes into the count as a weak hint. After the count it is used once more, as a check: a place is confirmed if other heights show the same papyrus under its number, and as many turns between its neighbours. A run of less than about 20 mm is one slab, which has nothing to be compared with, so there nothing is confirmed.
+3. **Lines.** Each place where a ray meets the surface prediction is a line. The rays also say how far out a sheet should be on the next ray and on the next height, and lines are linked where they are found there. Linked lines form small patches.
+4. **Judge.** Between two lines that follow each other lies one turn, or none (one sheet that has split), or two (a sheet that the prediction missed). A small model of boosted trees reads the gap, the amount of papyrus and what lies around the place, and gives each answer its odds.
+5. **Count.** One exact optimisation gives every patch in the scroll its turn, at all heights together, so that the numbers fit the odds and break the fewest links. No place is numbered before another, so a crushed part cannot drag the rest along.
+6. **Barcode.** Every place along the strip has its own amount of papyrus and its own brightness, and keeps them over the whole height of the scroll. Where one height has lost a turn, its barcode no longer lines up with the others. That goes into the count as a weak hint. After the count it is used once more, as a check: a place is confirmed if other heights show the same papyrus under its number, and as many turns between its neighbours. A run of less than about 20 mm is one slab, which has nothing to be compared with, so there nothing is confirmed.
 
 ### What is new in it
 
-Counting turns is not new. The official pipeline has neural winding models and a spiral fitter, windcon has fitted PHerc. 0332 with them and no hand marks, and people here have published solvers for turn numbers: winding-field, HercUnwrap, lattice-unroll, winding-sync and `vc_tifxyz_winding`. As far as we know, no other tool does these three things:
+Counting turns is not new. The official pipeline has neural winding models and a spiral fitter, windcon has fitted PHerc. 0332 with them and no hand marks, and people here have published solvers for turn numbers: winding-field, HercUnwrap, lattice-unroll, winding-sync and `vc_tifxyz_winding`. As far as we know, no other tool does these four things:
 
 - **It counts along rays that bend.** winding-field and the official flattening code solve a smooth field over the scroll as well, and take the turns from the field. DETOUR uses its field only to aim the rays. The turns are counted on the sheets that the rays cross.
 - **It counts every line of the surface prediction at once.** lattice-unroll and winding-sync also solve for whole turn numbers in one optimisation. DETOUR does it for 30.5 million lines in 965 thousand patches at a time (PHerc. 0125), on four CPU cores, and lets every pair of lines be none, one or two turns apart at a learned price.
 - **It checks the count with a barcode.** The same turn has the same pattern of papyrus at every height, so heights can test each other, with no marks and no second model.
+- **It finds the axis with heat.** Other ways to find it exist: `vc_gen_umbilicus`, improved by Jude Wallis, follows the scan's normal grids, and in James Darby's Umbilicus Maker a person clicks it. DETOUR's needs no data but the surface prediction, and works on rolls that are pressed flat or broken open.
 
 ## Start the official spiral fitter on a new scroll
 
@@ -171,7 +222,7 @@ FIT_SPIRAL_OUT_DIR=fit FIT_SPIRAL_CONFIG_OVERRIDES="$(cat strip/spiral-settings.
     python fit_spiral.py --inputs strip/spiral-inputs.json --object-store scroll.vcobj --object-store-author me
 ```
 
-We ran these commands on PHerc. Paris 4. The import took all 144 turns, their numbers and the outer shell without a complaint, and the fitter started from these files alone. So far we have only let it run for 40 steps on 1 mm of the scroll, on a CPU. A full fit takes 30,000 steps and a graphics card, and has not been tried yet.
+We ran these commands on PHerc. Paris 4. The import took all 146 turns, their numbers and the outer shell without a complaint, and the fitter started from these files alone. So far we have only let it run for 40 steps on 1 mm of the scroll, on a CPU. A full fit takes 30,000 steps and a graphics card, and has not been tried yet.
 
 ## Lay turns flat for the ink models
 
@@ -180,6 +231,15 @@ detour-layers strip/turns/t058 strip/turns/t059 --scan $S/volumes/20260102150214
 ```
 
 This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one.
+
+## Find the axis alone
+
+```bash
+detour-axis $S/representations/predictions/surfaces/20260102150214-surface-20260203205514-surface-recto-2um-ps192-L0-th0.5.zarr \
+    --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o umbilicus.json
+```
+
+This writes the axis of PHerc. 0139 in the format of the official umbilicus files, in voxels of the scan, for any tool that asks for one: the spiral fitter, the winding models, VC3D. It takes up to three minutes per scroll.
 
 ## Trace single sheets
 
@@ -257,7 +317,8 @@ For PHerc. 0139 add `--judge judges/without_pherc0139.npz` to the command [above
 ## Limits
 
 - All commands can only follow what the surface prediction shows. `detour-roll` fills holes up to about 3 mm high or an eighteenth of a turn wide, by letting the sheet settle between its neighbours. On the hand-checked sheet 73% of the filled points lie within 56 µm of the right place and 92% within 140 µm, against 97% and 99% of the seen ones. Every filled point is marked and gets no turn number. Larger holes stay holes, and a sheet that the prediction misses for a long way costs `detour-roll` a turn there.
-- `detour-roll` needs the scroll's axis as an input. The axis may lie anywhere inside the innermost turn.
+- DETOUR takes one axis per height. PHerc. 0268 has two cores side by side, about 22 mm apart, and the axis of PHerc. 0800 doubles back near one end (both found by Aleksei Drobkov). There the turns round the second core are counted wrong. In the frayed first and last centimetre of a scroll the axis that DETOUR finds can be 5 to 15 mm off.
+- The axis has to lie inside the innermost turn. If it does not, the turns between it and the true core are counted wrong.
 - The barcode compares heights with each other. If all heights make the same mistake at the same place, it confirms the mistake.
 - The ends of a scroll, where the sheets break up, and its charred outermost turns come out in small pieces.
 - The self-check of `detour` catches many bad starts, not all of them, and a neighbour can confirm a wrong point if both are wrong together.
