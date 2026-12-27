@@ -283,6 +283,7 @@ def test_the_catalog_goes_before_the_sheets_and_the_user_before_both(counted, tm
     ok, said, found, facts = ask(says[winds], sees[winds])
     assert ok and found["winds"] == winds and found["winds_from"] == "catalog" and found["followed_once_round"] == 0.1
     assert facts["z_direction_is_top_to_bottom"] is True and facts["left_handed_coordinates"] is (winds == "out")
+    assert found["z_direction_is_top_to_bottom"] is True and found["top_from"] == "catalog" and "z runs" not in said
     assert "the team's catalog says so" in said and "90% of the sheets" in said and "WARNING" not in said
     _, said, found, _ = ask(says[winds], sees[other])
     assert found["winds"] == winds and f"WARNING: 90% of the sheets that can be followed once round wind {way[other]}" in said
@@ -291,6 +292,17 @@ def test_the_catalog_goes_before_the_sheets_and_the_user_before_both(counted, tm
     _, said, found, facts = ask(says[other], sees[winds], "--winds", winds)
     assert found["winds"] == winds and found["winds_from"] == "user" and "z_direction_is_top_to_bottom" not in facts
     assert f"WARNING: the team's catalog says that it winds {way[other]}" in said
+    assert found["z_direction_is_top_to_bottom"] is None and found["top_from"] is None
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_the_direction_says_which_end_is_up_where_the_catalog_does_not(counted, tmp_path, monkeypatch, capsys, left):
+    winds, down = counted[0], left == (counted[0] == "out")
+    seen = {"in": (90, 10, 1000), "out": (10, 90, 1000)}[winds]
+    _, said, found, facts = decided(counted, tmp_path, monkeypatch, capsys, {"left_handed_coordinates": left}, seen)
+    assert found["winds_from"] == "sheets" and found["top_from"] == "winds" and found["z_direction_is_top_to_bottom"] is down
+    assert facts["z_direction_is_top_to_bottom"] is down and facts["left_handed_coordinates"] is left
+    assert f"z runs from the {'top' if down else 'bottom'} of the scroll to its {'bottom' if down else 'top'}" in said
 
 
 def test_a_direction_that_nobody_knows_is_asked_for(counted, tmp_path, monkeypatch, capsys):

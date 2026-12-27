@@ -135,7 +135,7 @@ def sense(back: float, on: float, every: float) -> tuple[int, float]:
 
 
 def catalog_flags(scan: str) -> dict:
-    """The two properties of a scan that settle the direction, from the catalog of the bucket it lies in; empty where that holds none.
+    """The two properties of a scan that settle the direction, from the catalog of the bucket it lies in; without those it leaves open.
 
     The catalog is the file metadata.json at the top of the team's open data, and a scan is …/<scroll>/volumes/<scan>-….zarr there.
     """
@@ -149,11 +149,16 @@ def catalog_flags(scan: str) -> dict:
         flags = {name: about.get(name) for name in FLAGS}
     except (AttributeError, EOFError, KeyError, OSError, TypeError, ValueError, zlib.error):
         return {}
-    return flags if all(isinstance(v, bool) for v in flags.values()) else {}
+    return {name: flag for name, flag in flags.items() if isinstance(flag, bool)}
 
 
 def catalog_sense(flags: dict) -> int:
-    """The direction by the team's rule that every scroll shows the same spiral from its top: outwards where the two flags are equal. 0 without them."""
-    if not flags:
+    """The direction by the team's rule that every scroll shows the same spiral from its top: outwards where the two flags are equal. 0 without both."""
+    if len(flags) < len(FLAGS):
         return 0
     return 1 if flags[FLAGS[0]] == flags[FLAGS[1]] else -1
+
+
+def runs_down(seam: int, left_handed: bool) -> bool:
+    """Whether z runs from the top of a scroll that winds `seam` to its bottom, by the same rule."""
+    return left_handed == (seam > 0)

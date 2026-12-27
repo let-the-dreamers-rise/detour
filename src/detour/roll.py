@@ -27,7 +27,7 @@ from .barcode import (
 from .between import BEYOND, Judge, brightness
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
-from .sense import FLAGS, catalog_flags, catalog_sense, sense
+from .sense import FLAGS, catalog_flags, catalog_sense, runs_down, sense
 from .sheets import Course, clean_sheets, cut_jumps, piece_shares, sheet_lines
 from .slabs import (
     FINE,
@@ -147,15 +147,18 @@ class Count:
         """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`. Returns how it is known.
 
         What the user says goes first and what the team's catalog says of the scan next, since the official fitter refuses any
-        other direction. For a scan that the catalog does not know, the sheets that can be followed once round decide.
+        other direction. For a scan that the catalog does not know, the sheets that can be followed once round decide. The direction
+        then tells which end of the scroll is up, where the catalog leaves that open.
         """
 
         def look():
             flags = catalog_flags(self.scroll.scan.volume.path)
-            return {"flags": np.array([*flags.values()], bool), "seen": np.sum([self.slab(k).winding() for k in self.full], 0)}
+            said = np.array([flags.get(name, -1) for name in FLAGS], int)  # -1 is what it leaves open
+            return {"flags": said, "seen": np.sum([self.slab(k).winding() for k in self.full], 0)}
 
         known = self.work.get("winding", look)
-        flags, (back, on, every) = dict(zip(FLAGS, known["flags"].tolist())), known["seen"].tolist()
+        flags = {name: bool(flag) for name, flag in zip(FLAGS, known["flags"].tolist()) if flag >= 0}
+        back, on, every = known["seen"].tolist()
         (found, share), told = sense(back, on, every), catalog_sense(flags)
         self.seam = {"in": -1, "out": 1}.get(given) or told or found
         if not self.seam:
@@ -179,8 +182,16 @@ class Count:
                 f"{self.work.folder} holds a count of papyrus that winds {ways[before]}. Choose another output folder, "
                 "or delete seam.npz, alone_*.npz, strip.npz and turns.npz there; what was read can stay."
             )
+        top, left_handed = FLAGS
+        if not told and left_handed in flags:
+            flags = {top: runs_down(self.seam, flags[left_handed]), left_handed: flags[left_handed]}
+            ends = ("top", "bottom") if flags[top] else ("bottom", "top")
+            self.say("so z runs from the {} of the scroll to its {}, which the team's catalog leaves open".format(*ends))
+        elif told != self.seam:
+            flags = {}
         out = {"winds": "in" if self.seam < 0 else "out", "winds_from": source, "followed_once_round": (back + on) / max(every, 1)}
-        return out | {"flags": flags if told == self.seam else {}}
+        out |= {top: flags.get(top), "top_from": None if not flags else "catalog" if told else "winds"}
+        return out | {"flags": flags}
 
     def alone(self, k: int) -> dict:
         """The turns of one slab by its own evidence, and what the strip looks like then."""
