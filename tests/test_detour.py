@@ -17,7 +17,7 @@ from detour.axis import Axis, fit_axis
 from detour.cli import main
 from detour.links import link_risk
 from detour.scan import sample
-from detour.tifxyz import write_tifxyz
+from detour.tifxyz import surface_area, write_tifxyz
 from detour.tracer import MARGIN, Crossings, Window
 
 BOX = ((0, 192), (0, 512), (0, 512))
@@ -449,7 +449,7 @@ def test_join_puts_the_halves_of_each_sheet_together(zarr, tmp_path, capsys):
         which, off = nearest_sheet(p)
         assert (which == k).mean() > 0.99 and np.median(off) < 1
         assert np.nanmin(joined.points[..., 2]) < 20 and np.nanmax(joined.points[..., 2]) > 172
-        assert s["area_vx2"] == pytest.approx(sum(join.surface_area(q.points) for q in parts), rel=0.08)
+        assert s["area_vx2"] == pytest.approx(sum(surface_area(q.points) for q in parts), rel=0.08)
 
 
 def test_sheets_name_the_scan_they_belong_to(zarr, tmp_path):
@@ -473,7 +473,7 @@ def test_join_counts_an_overlap_once(zarr, tmp_path):
     whole = write_block(str(tmp_path / "whole"), zarr, (0, 192), sheets=(2,))
     assert join.main([a, b, "-o", str(tmp_path / "out")]) == 0
     (s,) = json.loads((tmp_path / "out" / "joins.json").read_text())["sheets"]
-    assert s["area_vx2"] == pytest.approx(join.surface_area(join.load_piece(f"{whole}/sheet_2").points), rel=0.05)
+    assert s["area_vx2"] == pytest.approx(surface_area(join.load_piece(f"{whole}/sheet_2").points), rel=0.05)
 
 
 def test_join_leaves_out_an_overlap_where_the_pieces_disagree(zarr, tmp_path):
@@ -519,7 +519,7 @@ def test_join_spaces_its_columns_evenly_where_the_sheet_turns_along_the_scroll()
     assert np.nanmedian(np.linalg.norm(np.diff(whole, axis=0), axis=-1)) < 8 * 1.1  # the columns do not run askew
     p = whole[np.isfinite(whole[..., 0])]
     assert np.abs(np.hypot(p[:, 0] - p[:, 2] / 2, p[:, 1]) - 700).max() < 1
-    assert join.surface_area(whole) == pytest.approx(join.surface_area(np.dstack([z / 2 + 700 * np.sin(turn), 700 * np.cos(turn), z])), rel=0.03)
+    assert surface_area(whole) == pytest.approx(surface_area(np.dstack([z / 2 + 700 * np.sin(turn), 700 * np.cos(turn), z])), rel=0.03)
 
 
 def test_join_spaces_its_rows_evenly_where_the_sheet_leans_along_the_scroll():
@@ -529,7 +529,7 @@ def test_join_spaces_its_rows_evenly_where_the_sheet_leans_along_the_scroll():
     whole = join.merge([join.Piece(n, n, p[k], 1.0, "") for n, k in (("a", slice(0, 130)), ("b", slice(110, 240)))])
     for axis in (0, 1):
         assert np.nanmedian(np.linalg.norm(np.diff(whole, axis=axis), axis=-1)) == pytest.approx(8, rel=0.03)
-    assert join.surface_area(whole) == pytest.approx(join.surface_area(p), rel=0.03)
+    assert surface_area(whole) == pytest.approx(surface_area(p), rel=0.03)
 
 
 def test_join_follows_a_sheet_that_bends_both_ways():
@@ -542,7 +542,7 @@ def test_join_follows_a_sheet_that_bends_both_ways():
     whole = join.merge([a, b])
     kept = whole[np.isfinite(whole[..., 0])]
     assert np.isfinite(whole[..., 0]).mean() > 0.95
-    assert join.surface_area(whole) == pytest.approx(join.surface_area(p), rel=0.03)
+    assert surface_area(whole) == pytest.approx(surface_area(p), rel=0.03)
     assert np.abs(join.cKDTree(np.c_[x, y]).query(kept[:, :2])[0]).max() < 4.2
     for axis in (0, 1):
         assert np.nanpercentile(np.linalg.norm(np.diff(whole, axis=axis), axis=-1), [1, 99]) == pytest.approx([8, 8], rel=0.05)

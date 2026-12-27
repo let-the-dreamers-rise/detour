@@ -15,7 +15,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from .tifxyz import SPACING, frame, identity
+from .tifxyz import SPACING, write_surface
 from .tracer import SAME
 
 BESIDE = 1.5 * SPACING  # two pieces meet where their points are this close along the sheet
@@ -242,13 +242,6 @@ def merge(pieces: list[Piece]) -> np.ndarray:
     return _cut_jumps(out)
 
 
-def surface_area(p) -> float:
-    """Area of the quads whose four corners are present, in square voxels."""
-    a = np.linalg.norm(np.cross(p[1:, :-1] - p[:-1, :-1], p[:-1, 1:] - p[:-1, :-1]), axis=-1)
-    b = np.linalg.norm(np.cross(p[1:, :-1] - p[1:, 1:], p[:-1, 1:] - p[1:, 1:]), axis=-1)
-    return float(np.nansum(a + b) / 2)
-
-
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-join", description="Join sheets traced in neighbouring blocks into larger surfaces.")
     p.add_argument("blocks", nargs="+", help="folders of traced sheets, one per block, as written by `detour --stack -o`")
@@ -267,9 +260,9 @@ def main(argv=None) -> int:
         report = []
         for g in sorted((g for g in groups if len(g) > 1), key=lambda g: -len(g)):
             name = f"joined_{len(report):03d}"
-            grid = merge([pieces[k] for k in g]) * pieces[g[0]].units
-            write_grid(grid, os.path.join(args.out, name), pieces[g[0]], args.voxel_um)
-            area = surface_area(grid)
+            units, source = pieces[g[0]].units, pieces[g[0]].source
+            grid = merge([pieces[k] for k in g]) * units
+            area = write_surface(grid, os.path.join(args.out, name), SPACING * units, "detour-join", source, units, args.voxel_um)["area_vx2"]
             size = f"{area * (args.voxel_um * 1e-4) ** 2:.2f} cm2" if args.voxel_um else f"{area:.0f} square voxels"
             print(f"{name}: {size} from {len(g)} pieces")
             report.append({"name": name, "pieces": [pieces[k].path for k in g], "area_vx2": area})
@@ -285,29 +278,6 @@ def main(argv=None) -> int:
     if refused:
         print(f"{len(refused)} joins were refused because they would merge two sheets of one block", file=sys.stderr)
     return 0
-
-
-def write_grid(grid, folder: str, like: Piece, voxel_um: float | None):
-    """Write a merged surface as a tifxyz folder."""
-    ok = np.isfinite(grid).all(-1)
-    os.makedirs(folder, exist_ok=True)
-    for k, name in enumerate("xyz"):
-        tifffile.imwrite(os.path.join(folder, f"{name}.tif"), np.where(ok, grid[..., k], -1).astype("f4"))
-    meta = {
-        "format": "tifxyz",
-        "type": "seg",
-        **identity(folder, np.where(ok[..., None], grid, -1).astype("f4")),
-        "source": "detour-join",
-        "target_volume": like.source,
-        **frame(like.source, like.units),
-        "scale": [1 / (SPACING * like.units)] * 2,
-        "bbox": [grid[ok].min(0).tolist(), grid[ok].max(0).tolist()],
-        "area_vx2": surface_area(grid),
-    }
-    if voxel_um:
-        meta["area_cm2"] = meta["area_vx2"] * (voxel_um * 1e-4) ** 2
-    with open(os.path.join(folder, "meta.json"), "w") as f:
-        json.dump(meta, f, indent=2)
 
 
 if __name__ == "__main__":

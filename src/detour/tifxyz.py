@@ -14,26 +14,32 @@ from .scan import flat_image
 SPACING = 8.0  # voxels between output columns, as between rows
 
 
-def even_grid(sheet):
-    """Points, scores and ray directions on a grid with even column spacing, cropped to the traced part; NaN marks no surface."""
-    p, s = sheet.points, np.where(sheet.bridged, 0.0, sheet.score)
-    step = np.linalg.norm(np.diff(p, axis=1), axis=-1)
+def even_columns(layers: np.ndarray, spacing: float = SPACING, crop: bool = True) -> np.ndarray:
+    """`layers` (rows x columns x values, x y z first) read anew where the columns lie `spacing` apart; NaN marks no surface.
+
+    With `crop`, rows and columns outside the surface are left out.
+    """
+    valid = np.isfinite(layers[..., 0])
+    step = np.linalg.norm(np.diff(layers[..., :3], axis=1), axis=-1)
     seen = np.isfinite(step).any(0)
     if not seen.any():
         raise ValueError("The trace is too small to write as a surface.")
     width = np.interp(np.arange(len(seen)), np.flatnonzero(seen), [np.nanmedian(step[:, j]) for j in np.flatnonzero(seen)])
     along = np.r_[0, np.cumsum(width)]
-    valid = np.isfinite(p[..., 0])
-    cols = np.flatnonzero(valid.any(0))
-    rows = np.flatnonzero(valid.any(1))
-    u = np.arange(along[cols[0]], along[cols[-1]] + 1e-6, SPACING)
+    rows, cols = (np.flatnonzero(valid.any(k)) if crop else np.arange(valid.shape[1 - k]) for k in (1, 0))
+    u = np.arange(along[cols[0]], along[cols[-1]] + 1e-6, spacing)
     f = np.interp(u, along, np.arange(len(along)))
     j = np.minimum(np.floor(f + 1e-9).astype(int), len(along) - 2)
     t = np.clip(f - j, 0, 1)[None, :, None]
-    layers = np.dstack([p, s, sheet.directions])[rows[0] : rows[-1] + 1]
+    layers = layers[rows[0] : rows[-1] + 1]
     left, right = layers[:, j], layers[:, j + 1]
     # a column that falls on a ray needs only that ray, so holes do not grow
-    out = np.where(t < 1e-6, left, np.where(t > 1 - 1e-6, right, (1 - t) * left + t * right))
+    return np.where(t < 1e-6, left, np.where(t > 1 - 1e-6, right, (1 - t) * left + t * right))
+
+
+def even_grid(sheet):
+    """Points, scores and ray directions on a grid with even column spacing, cropped to the traced part; NaN marks no surface."""
+    out = even_columns(np.dstack([sheet.points, np.where(sheet.bridged, 0.0, sheet.score), sheet.directions]))
     return out[..., :3], out[..., 3], out[..., 4:]
 
 
@@ -60,34 +66,55 @@ def frame(prediction: str, coords: float) -> dict:
     return {"coordinates": {"volume_uuid": name[1], "scale_factor": coords / 2 ** int(name[2])}} if name else {}
 
 
-def write_tifxyz(sheet, folder: str, scale: float = 1.0, voxel_um: float | None = None, source: str = "") -> dict:
-    """Write x.tif, y.tif, z.tif, score.tif and meta.json. `scale` multiplies coordinates, e.g. 4 for the full scan."""
-    p, s, _ = even_grid(sheet)
-    p = p * scale
-    ok = np.isfinite(p).all(-1)
+def surface_area(p) -> float:
+    """Area of the quads whose four corners are present, in square voxels."""
+    a = np.linalg.norm(np.cross(p[1:, :-1] - p[:-1, :-1], p[:-1, 1:] - p[:-1, :-1]), axis=-1)
+    b = np.linalg.norm(np.cross(p[1:, :-1] - p[1:, 1:], p[:-1, 1:] - p[1:, 1:]), axis=-1)
+    return float(np.nansum(a + b) / 2)
+
+
+def write_surface(
+    points, folder: str, spacing: float, made_by: str, prediction: str, coords: float, voxel_um=None, area=None, packed=None, **more
+) -> dict:
+    """Write x.tif, y.tif, z.tif and meta.json for points (rows x columns x xyz) that lie `spacing` apart; NaN marks no surface.
+
+    `coords` is how many times finer the points are than the prediction, `packed` the compression of the images, and `more`
+    goes into meta.json as it is. Returns what meta.json holds.
+    """
+    ok = np.isfinite(points).all(-1)
+    stored = np.where(ok[..., None], points, -1).astype("f4")
     os.makedirs(folder, exist_ok=True)
     for k, name in enumerate("xyz"):
-        tifffile.imwrite(os.path.join(folder, f"{name}.tif"), np.where(ok, p[..., k], -1).astype("f4"))
-    tifffile.imwrite(os.path.join(folder, "score.tif"), np.where(ok & np.isfinite(s), s, 0).astype("f4"))
-    area = sheet.area * scale**2
+        tifffile.imwrite(os.path.join(folder, f"{name}.tif"), stored[..., k], compression=packed)
     meta = {
         "format": "tifxyz",
         "type": "seg",
-        **identity(folder, np.where(ok[..., None], p, -1).astype("f4")),
-        "source": "detour",
-        "target_volume": source,
-        **frame(source, scale),
-        "scale": [1 / (SPACING * scale)] * 2,
+        **identity(folder, stored),
+        "source": made_by,
+        "target_volume": prediction,
+        **frame(prediction, coords),
+        "scale": [1 / spacing] * 2,
+        "bbox": [points[ok].min(0).tolist(), points[ok].max(0).tolist()],
+        "area_vx2": surface_area(points) if area is None else area,
+        **more,
+    }
+    if voxel_um:
+        meta["area_cm2"] = meta["area_vx2"] * (voxel_um * 1e-4) ** 2
+    with open(os.path.join(folder, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2)
+    return meta
+
+
+def write_tifxyz(sheet, folder: str, scale: float = 1.0, voxel_um: float | None = None, source: str = "") -> dict:
+    """Write a traced sheet, and its score as score.tif. `scale` multiplies coordinates, e.g. 4 for the full scan."""
+    p, s, _ = even_grid(sheet)
+    more = {
         "seed": [float(v) * scale for v in sheet.seed],
-        "bbox": [(p[ok].min(0)).tolist(), (p[ok].max(0)).tolist()],
-        "area_vx2": area,
         "self_check_support": sheet.support,
         "self_check_passed": not sheet.refused,
         "windows": sheet.windows,
         "bridged_share": float(sheet.bridged.sum() / max(np.isfinite(sheet.radius).sum(), 1)),
     }
-    if voxel_um:
-        meta["area_cm2"] = area * (voxel_um * 1e-4) ** 2
-    with open(os.path.join(folder, "meta.json"), "w") as f:
-        json.dump(meta, f, indent=2)
+    meta = write_surface(p * scale, folder, SPACING * scale, "detour", source, scale, voxel_um, sheet.area * scale**2, **more)
+    tifffile.imwrite(os.path.join(folder, "score.tif"), np.where(np.isfinite(p[..., 0]) & np.isfinite(s), s, 0).astype("f4"))
     return meta

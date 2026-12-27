@@ -17,6 +17,7 @@ test = ["pytest"]
 [project.scripts]
 detour = "detour.cli:main"
 detour-join = "detour.join:main"
+detour-roll = "detour.roll:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

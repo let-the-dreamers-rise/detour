@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 
 import numcodecs
 import numpy as np
@@ -91,17 +92,21 @@ class Prediction:
             self._meta[level] = json.loads(raw)
         return self._meta[level]
 
-    def read(self, level: int, box, only=None) -> np.ndarray:
+    def read(self, level: int, box, only=None, planes=None) -> np.ndarray:
         """Voxels of `box` ((z0, z1), (y0, y1), (x0, x1)) in that level's own voxels; outside the volume is 0.
 
-        With `only`, a set of chunk indices (z, y, x), the other chunks are not read and stay 0."""
+        With `only`, a set of chunk indices (z, y, x), the other chunks are not read and stay 0. With `planes`, growing plane
+        numbers, only those planes are kept, one behind the other, and the z of `box` is not used."""
         m = self.meta(level)
         if m.get("order", "C") != "C" or m.get("filters"):
             raise ValueError("Only C-ordered arrays without filters are supported.")
         chunks, sep = m["chunks"], m.get("dimension_separator", ".")
         codec = numcodecs.get_codec(m["compressor"]) if m["compressor"] else None
         dtype = np.dtype(m["dtype"])
-        out = np.zeros([b - a for a, b in box], dtype)
+        if planes is not None:
+            planes = np.asarray(planes, int)
+            box = ((int(planes[0]), int(planes[-1]) + 1), *box[1:])
+        out = np.zeros([b - a if k or planes is None else len(planes) for k, (a, b) in enumerate(box)], dtype)
 
         def one(index):
             raw = self._chunk(f"{level}/" + sep.join(map(str, index)))
@@ -113,12 +118,43 @@ class Prediction:
                 lo, hi = max(a, i * c), min(b, (i + 1) * c, n)
                 src.append(slice(lo - i * c, hi - i * c))
                 dst.append(slice(lo - a, hi - a))
+            if planes is not None:
+                a, b = np.searchsorted(planes, [index[0] * chunks[0], min((index[0] + 1) * chunks[0], m["shape"][0])])
+                dst[0], data, src[0] = slice(a, b), data[planes[a:b] - index[0] * chunks[0]], slice(None)
             out[tuple(dst)] = data[tuple(src)]
 
         ranges = [range(max(a, 0) // c, -(-min(b, n) // c)) for (a, b), c, n in zip(box, chunks, m["shape"])]
+        if planes is not None:
+            ranges[0] = [z for z in ranges[0] if z in set(planes // chunks[0])]
         jobs = [(z, y, x) for z in ranges[0] for y in ranges[1] for x in ranges[2]]
         if only is not None:
             jobs = [j for j in jobs if j in only]
         with cf.ThreadPoolExecutor(self.threads) as pool:
             list(pool.map(one, jobs))
         return out
+
+
+@dataclass
+class View:
+    """One level of a volume as it lies in space, where lengths are not counted in its own voxels."""
+
+    volume: Prediction
+    level: int
+    size: float = 1.0  # length of a voxel of this level
+    half: float = 0.0  # how far the middle of its first voxel lies from the origin, in its voxels
+
+    @classmethod
+    def of(cls, volume: Prediction, level: int, depth: int, pace: float) -> "View":
+        """A level whose voxels hold 2 ** `depth` voxels of the scan on each side, when the unit of length is `pace` voxels of the scan."""
+        return cls(volume, level, 2**depth / pace, (2**depth - 1) / 2 ** (depth + 1))
+
+    @property
+    def shape(self):
+        return self.volume.meta(self.level)["shape"]
+
+    @property
+    def chunks(self):
+        return self.volume.meta(self.level)["chunks"]
+
+    def read(self, box, only=None, planes=None) -> np.ndarray:
+        return self.volume.read(self.level, box, only, planes)
