@@ -45,6 +45,18 @@ The official model was trained on this scroll. Making its numbers took 11 hours 
 
 In this table each tool answers at its own crossings. The official ones are a little denser (1.67 against 1.33 million in the tested 9.4 mm), and they include hard places where DETOUR leaves a gap. Asked at the official crossings, DETOUR answers about 87% of the pairs. Of those it has 96.7% right one turn apart and 91.3% ten turns apart, where the official model has 98.3% and 85.5%. So from one turn to the next the official model is the better one, and over a distance DETOUR loses fewer turns.
 
+### With less to go on
+
+The tables above and below use the official axis and the finest surface prediction. The sealed scrolls have less, so this is the same part of PHerc. Paris 4 with the same judge once more:
+
+| PHerc. Paris 4, 9.4 mm | Turn numbers right, ten turns apart | Points on the right turn, within 56 µm |
+|---|---|---|
+| official axis, finest surface prediction | 97.5% | 95.6% |
+| **axis and winding direction found by DETOUR itself** | **97.7%** | **95.6%** |
+| **the kind of surface prediction that all sealed scrolls have** (`m7`) | **97.3%** | **95.1%** |
+
+So neither the axis nor the prediction is what holds DETOUR back on a new scroll. One difference stays: both predictions here come from a 2.4 µm scan, and the sealed scrolls were scanned at 8.6 to 9.4 µm.
+
 ### Surfaces, against the official spiral fits
 
 A spiral fit is one smooth surface through the whole scroll, and it fills gaps on purpose. This is how the two official fits of PHerc. Paris 4 and DETOUR do on the same sheet of 48 turns. A point counts as right if a surface lies within 56 µm of it and has the right turn.
