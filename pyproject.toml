@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "detour-tracer"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Count the turns of a rolled papyrus scroll in its CT scan and write it as one numbered strip, without hand marks or a graphics card"
 requires-python = ">=3.10"
 license = "MIT"
@@ -25,6 +25,9 @@ detour-read = "detour.read:main"
 detour-where = "detour.where:main"
 detour-flat = "detour.flat:main"
 detour-book = "detour.book:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "detour.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

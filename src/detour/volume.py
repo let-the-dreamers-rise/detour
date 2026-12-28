@@ -48,10 +48,10 @@ def download(address: str) -> bytes | None:
 class Prediction:
     """A surface prediction pyramid. Boxes are given and returned in level-0 voxels, z y x."""
 
-    def __init__(self, path: str, threads: int = 16):
+    def __init__(self, path: str, threads: int = 16, keep: int = KEEP_BYTES):
         self.remote = web_address(path) is not None
         self.path = (web_address(path) or path).rstrip("/")
-        self.threads = threads
+        self.threads, self.keep = threads, keep
         self._meta = {}
         self._kept, self._coming = collections.OrderedDict(), {}
         self._kept_bytes = self.received = 0
@@ -70,7 +70,7 @@ class Prediction:
         return download(f"{self.path}/{key}")
 
     def _chunk(self, key: str) -> bytes | None:
-        """Like `_get`, but downloads a chunk only once while it is among the last `KEEP_BYTES` used, however many threads ask for it."""
+        """Like `_get`, but downloads a chunk only once while it is among the last `keep` bytes used, however many threads ask for it."""
         if not self.remote:
             return self._get(key)
         with self._lock:
@@ -100,7 +100,7 @@ class Prediction:
             self.received += size
             self._kept[key] = raw
             self._kept_bytes += size
-            while self._kept_bytes > KEEP_BYTES:
+            while self._kept_bytes > self.keep:
                 self._kept_bytes -= len(self._kept.popitem(last=False)[1] or b"")
             if time.monotonic() - self._reported > REPORT_SECONDS:
                 self._reported = time.monotonic()

@@ -2,6 +2,7 @@
 
 import json
 import os
+import urllib.error
 
 import numpy as np
 import pytest
@@ -66,6 +67,27 @@ def test_higher_layers_lie_nearer_to_the_reader(scan, tmp_path, mirrored):
     inside = stack[:, 4:-4, 4:-4]
     assert np.allclose(np.diff(inside.mean((1, 2))), 4 if mirrored else -4, atol=0.2)  # brightness grows by 4 every two voxels outwards
     assert np.abs(inside[4] - 2 * RADIUS).max() <= 3
+
+
+def test_what_two_rows_of_parts_need_is_downloaded_once(scan, tmp_path, monkeypatch):
+    calls, store = [], os.path.dirname(scan)
+
+    def urlopen(url, timeout):
+        file = url.replace("https://store", store)
+        if not url.endswith(".zarray"):
+            calls.append(url)
+        if not os.path.exists(file):
+            raise urllib.error.HTTPError(url, 404, "missing", None, None)
+        return open(file, "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    folder, much = surface(tmp_path / "t007"), layers.KEEP
+    for keep in (much, 0):
+        calls.clear()
+        monkeypatch.setattr(layers, "KEEP", keep)
+        assert main([folder, "--scan", scan.replace(store, "https://store"), "-o", str(tmp_path / f"out{keep}"), "--um", "4.8"]) == 0
+        assert (len(calls) > len(set(calls))) == (keep == 0)
+    np.testing.assert_array_equal(*(read(str(tmp_path / f"out{keep}" / "t007.zarr")) for keep in (much, 0)))
 
 
 def test_the_finest_level_and_an_even_number_of_layers(scan, tmp_path):

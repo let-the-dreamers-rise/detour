@@ -163,7 +163,7 @@ This reads the turn with the gap in it. `detour-read` takes any tifxyz surfaces 
 | `t047.tif` | how likely every pixel is ink, from 0 to 255, in the pixels that `detour-layers` writes (9.6 µm) |
 | `read.csv` | the size of every surface, its area of papyrus, and how much of it is ink |
 
-The models look through 17 layers of papyrus at a time. `detour-read` lays these flat in memory, window by window, and writes only the pictures, while the flat layers of the example's 18 mm of scroll would fill about 19 GB. A turn of 75 by 18 mm takes 4 to 6 minutes on four CPU cores. A run that was stopped goes on where it was. PyTorch takes a graphics card if there is one, but we have not been able to try that.
+The models look through 17 layers of papyrus at a time. `detour-read` lays these flat in memory, window by window, and writes only the pictures, while the flat layers of the example's 18 mm of scroll would fill about 19 GB. It downloads only the parts of the scan beside the surface, but these add up: 10 GB for a column of 76 by 57 mm in the 2.4 µm scan of PHerc. 0139. That column and its three neighbours together take 13 GB, since they lie side by side in the roll, so give neighbours together. A turn of 75 by 18 mm takes 4 to 6 minutes on four CPU cores. A run that was stopped goes on where it was. PyTorch takes a graphics card if there is one, but we have not been able to try that.
 
 | Option | What it does |
 |---|---|

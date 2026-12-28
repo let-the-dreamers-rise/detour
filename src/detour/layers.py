@@ -28,6 +28,7 @@ from .volume import Prediction
 LAYERS = 21  # the public ink models for 9 µm scans read 17 layers and were taught on the middle of 21
 UM = 9.6  # and on this many micrometres per pixel
 CHUNK = 128
+KEEP = 3 * 2**29  # bytes of the scan kept in memory, as much as a row of parts across a few turns takes, since the next row needs some of them
 TILE = 4  # chunks side by side that are read together
 CALM = 1.0  # nodes over which the direction of the normals is evened out
 SEARCH = 8  # pixels between the places around which parts of the scan are fetched, and how far around them
@@ -237,7 +238,7 @@ def prepared(args) -> tuple[dict[str, str], Prediction, int, float, tuple[float,
     voxel = args.voxel_um or voxel_size(at)
     if not voxel or voxel <= 0:
         raise ValueError("The scan's name does not say how large its voxels are. Give their size with --voxel-um.")
-    scan = Prediction(at)
+    scan = Prediction(at, keep=KEEP)
     level = nearest_level(scan, voxel, args.um)
     if np.dtype(scan.meta(level)["dtype"]) != np.uint8:
         raise ValueError(f"The scan holds {np.dtype(scan.meta(level)['dtype'])} values. The ink models take 8 bits, so give the 8-bit scan.")
