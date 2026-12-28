@@ -80,8 +80,8 @@ def surfaces(path: str) -> list[str]:
     return found
 
 
-def read_piece(path: str, volume: str, um: float, scale: float | None) -> Piece:
-    """A tifxyz folder, here or on the web. `volume` is the scan that the turns lie in, `um` its voxel size."""
+def about_piece(path: str, volume: str) -> tuple[str, float]:
+    """The name of a tifxyz folder and how many voxels of the scan `volume` one of its own is. A surface that lies in another scan is refused."""
     path = path.rstrip("/")
     meta = json.loads(read(path, "meta.json"))
     belongs = meta.get("coordinates") or {}
@@ -89,14 +89,20 @@ def read_piece(path: str, volume: str, um: float, scale: float | None) -> Piece:
     other = belongs.get("volume_uuid") or (named and named[1])
     if other and other != volume:
         raise ValueError(f"{path} lies in the voxels of scan {other}, and the turns in those of scan {volume}. Give the copy of it for that scan.")
-    points = surface(path, scale or 1 / belongs.get("scale_factor", 1.0))
+    above, folder = os.path.split(path)
+    segment, kind = os.path.split(above)
+    name = meta.get("name") or (os.path.basename(segment) if kind == "mesh" else folder)  # the scroll project keeps a segment's surfaces in <segment>/mesh
+    return name, 1 / belongs.get("scale_factor", 1.0)
+
+
+def read_piece(path: str, volume: str, um: float, scale: float | None) -> Piece:
+    """A tifxyz folder, here or on the web. `volume` is the scan that the turns lie in, `um` its voxel size."""
+    name, own = about_piece(path, volume)
+    points = surface(path, scale or own)
     if not all(np.isfinite(np.diff(points[..., 0], axis=k)).any() for k in (0, 1)):
         raise ValueError(f"{path} holds no surface.")
     area = surface_area(points) * (um * 1e-4) ** 2
     steps = [max(int(APART / um / np.nanmedian(np.linalg.norm(np.diff(points, axis=k), axis=-1))), 1) for k in (0, 1)]
-    above, folder = os.path.split(path)
-    segment, kind = os.path.split(above)
-    name = meta.get("name") or (os.path.basename(segment) if kind == "mesh" else folder)  # the scroll project keeps a segment's surfaces in <segment>/mesh
     return Piece(name, points[:: steps[0], :: steps[1]].copy(), area)  # a copy, or the whole surface would stay in memory
 
 
@@ -195,15 +201,20 @@ def numbered_marks(piece: Piece, turns: Turns, um: float) -> np.ndarray:
     return np.c_[points, number][order[first]]
 
 
-def run(args) -> list[dict]:
-    files = [os.path.join(args.roll, name) for name in ("umbilicus.json", "roll.json", "spiral-inputs.json", "abs_winding.json")]
+def finished(roll: str, *names: str) -> list:
+    """The folder's axis, and what the files of these names hold. `detour-roll` writes them last of all."""
     held = []
-    for path in files:
+    for name in ("umbilicus.json", *names):
+        path = os.path.join(roll, name)
         if not os.path.exists(path):
-            raise ValueError(f"{args.roll} is no folder that detour-roll has finished: it holds no {os.path.basename(path)}.")
+            raise ValueError(f"{roll} is no folder that detour-roll has finished: it holds no {name}.")
         with open(path) as f:
             held.append(json.load(f))
-    axis, (_, roll, scan, marks) = load_axis(files[0]), held
+    return [load_axis(os.path.join(roll, "umbilicus.json")), *held[1:]]
+
+
+def run(args) -> list[dict]:
+    axis, roll, scan, marks = finished(args.roll, "roll.json", "spiral-inputs.json", "abs_winding.json")
     um, belong = scan["scroll"]["voxel_size_um"], {k: v for k, v in marks.items() if k == "coordinates"}
     paths, pieces = [found for path in args.pieces for found in surfaces(path)], []
     if args.published:

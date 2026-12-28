@@ -104,21 +104,17 @@ def common_turn(off) -> tuple[float, np.ndarray]:
     return first + most, whole - most
 
 
-class Turns:
-    """The turns of a roll at some heights, and where any point lies on them.
+class Surfaces:
+    """Surfaces whose points carry some values, and what these are at the place that is nearest to any point.
 
-    `seam` is 1 where the papyrus winds outwards as the angle grows, and -1 where it winds inwards. Every point of the surfaces is
-    kept with its x, y, z, way round and place. The way round is the angle about the axis and goes on from turn to turn. The place
-    says how far out along the papyrus a point lies: on turn 7 it grows from 7 to 8. A four-cornered piece of a surface is known by
-    its first corner, by how many points further the corner below that one is, and by its turn. With `every`, only every so many-th
-    row and column is kept, and the last ones, which takes less memory.
+    A four-cornered piece of a surface is known by its first corner, by how many points further the corner below that one is, and by
+    the number of its surface.
     """
 
-    def __init__(self, folder: str, axis, scale: float, heights, every: int = 1):
-        self.axis, self._every = axis, every
-        whole = os.path.exists(os.path.join(folder, "x.tif"))
+    def __init__(self, grids):
+        """`grids` gives the surfaces one after the other: a grid of points, each with its x, y, z and its values, and the number that each point's surface has."""
         points, pieces, middle, before, self._wide = [], [], [], 0, 0.0
-        for grid, number in (self._read_strip if whole else self._read_turns)(folder, scale, heights):
+        for grid, number in grids:
             seen, columns = np.isfinite(grid[..., 0]), grid.shape[1]
             row, column = np.nonzero(seen[:-1, :-1] & seen[:-1, 1:] & seen[1:, :-1] & seen[1:, 1:])
             points.append(grid.reshape(-1, grid.shape[2]).astype(np.float32))
@@ -138,6 +134,52 @@ class Turns:
     def _corners(points, first, below) -> np.ndarray:
         """The four corners of pieces, along the last axis but one."""
         return points[np.stack([first, first + 1, first + below, first + below + 1], -1)]
+
+    def look_up(self, points, near: float) -> np.ndarray:
+        """The values at the place nearest to every point, how far away it lies and the number of its surface: one row each, NaN where none lies within `near` voxels."""
+        out, reach = np.full((self._points.shape[1] - 1, len(points)), np.nan), near + self._wide
+        here = self._pieces_near(points, reach)
+        if not len(here):
+            return out
+        tree = cKDTree(self._middle[here], balanced_tree=False, compact_nodes=False)
+        for k in range(0, len(points), MANY):
+            far, piece = tree.query(points[k : k + MANY], k=8, distance_upper_bound=reach)
+            met = np.flatnonzero(np.isfinite(far[:, 0]))  # the first of the eight is the nearest
+            asked, far, piece = points[k + met], far[met], piece[met]
+            first, below, number = self._pieces[:, here[np.where(np.isfinite(far), piece, 0)]]
+            found = self._corners(self._points, first, below).astype(float)
+            off, u, v = nearest_places(asked[:, None], found[..., :3])
+            off[~np.isfinite(far)] = np.inf
+            best = (np.arange(len(asked)), off.argmin(1))
+            u, v = u[best] + 0.5, v[best] + 0.5
+            a, b, c, d = found[best][..., 3:].transpose(1, 2, 0)
+            values, off = (1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d), off[best]
+            out[:, k + met] = np.where(off <= near, [*values, off, number[best]], np.nan)
+        return out
+
+    def _pieces_near(self, points, reach: float) -> np.ndarray:
+        """The pieces whose middle can lie within `reach` of one of the points, and some more."""
+        low, high = points.min(0) - reach, points.max(0) + reach
+        wide = max(reach, (np.prod(high - low) / CELLS) ** (1 / 3))
+        met = np.zeros(np.ceil((high - low) / wide).astype(int) + 1, bool)
+        met[tuple(((points - low) / wide).astype(int).T)] = True
+        met = ndi.binary_dilation(met, np.ones((3, 3, 3)))
+        here = np.flatnonzero(((self._middle > low) & (self._middle < high)).all(-1))
+        return here[met[tuple(((self._middle[here] - low) / wide).astype(int).T)]]
+
+
+class Turns(Surfaces):
+    """The turns of a roll at some heights, and where any point lies on them: its way round and its place.
+
+    `seam` is 1 where the papyrus winds outwards as the angle grows, and -1 where it winds inwards. The way round is the angle about
+    the axis and goes on from turn to turn. The place says how far out along the papyrus a point lies: on turn 7 it grows from 7 to 8.
+    With `every`, only every so many-th row and column is kept, and the last ones, which takes less memory.
+    """
+
+    def __init__(self, folder: str, axis, scale: float, heights, every: int = 1):
+        self.axis, self._every = axis, every
+        whole = os.path.exists(os.path.join(folder, "x.tif"))
+        super().__init__((self._read_strip if whole else self._read_turns)(folder, scale, heights))
 
     def _read_strip(self, folder: str, scale: float, heights) -> list:
         points = surface(folder, scale, heights)
@@ -189,34 +231,3 @@ class Turns:
     def at(self, points, near: float) -> np.ndarray:
         """The way round by the turn nearest to every point, NaN where none lies within `near` voxels."""
         return self.look_up(points, near)[0]
-
-    def look_up(self, points, near: float) -> np.ndarray:
-        """The way round and the place by the turn nearest to every point, how far away that turn lies, and its number: 4 x points, NaN where none is near."""
-        out, reach = np.full((4, len(points)), np.nan), near + self._wide
-        here = self._pieces_near(points, reach)
-        if not len(here):
-            return out
-        tree = cKDTree(self._middle[here], balanced_tree=False, compact_nodes=False)
-        for k in range(0, len(points), MANY):
-            asked = points[k : k + MANY]
-            far, piece = tree.query(asked, k=8, distance_upper_bound=reach)
-            first, below, turn = self._pieces[:, here[np.where(np.isfinite(far), piece, 0)]]
-            found = self._corners(self._points, first, below).astype(float)
-            off, u, v = nearest_places(asked[:, None], found[..., :3])
-            off[~np.isfinite(far)] = np.inf
-            best = (np.arange(len(asked)), off.argmin(1))
-            u, v = u[best] + 0.5, v[best] + 0.5
-            (a, b, c, d), off = np.moveaxis(found[best][..., 3:], 0, -1), off[best]
-            way, place = (1 - u) * ((1 - v) * a + v * b) + u * ((1 - v) * c + v * d)
-            out[:, k : k + MANY] = np.where(off <= near, [way, place, off, turn[best]], np.nan)
-        return out
-
-    def _pieces_near(self, points, reach: float) -> np.ndarray:
-        """The pieces whose middle can lie within `reach` of one of the points, and some more."""
-        low, high = points.min(0) - reach, points.max(0) + reach
-        wide = max(reach, (np.prod(high - low) / CELLS) ** (1 / 3))
-        met = np.zeros(np.ceil((high - low) / wide).astype(int) + 1, bool)
-        met[tuple(((points - low) / wide).astype(int).T)] = True
-        met = ndi.binary_dilation(met, np.ones((3, 3, 3)))
-        here = np.flatnonzero(((self._middle > low) & (self._middle < high)).all(-1))
-        return here[met[tuple(((self._middle[here] - low) / wide).astype(int).T)]]
