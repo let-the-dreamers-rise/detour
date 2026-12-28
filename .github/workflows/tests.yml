@@ -1,31 +1,28 @@
 name: tests
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
-  public:
 permissions:
   contents: read
 jobs:
   tests:
-    if: ${{ !github.event.repository.private }}  # free only for public repositories
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.12"]
+        include:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: ubuntu-latest, python: "3.13"}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install ".[test]"
-      - run: pytest -q
-      - name: Trace real sheets with the README command
-        shell: bash
-        run: |
-          B=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercMANBp
-          detour $B/representations/predictions/surfaces/20251216152116-surface-20260413222639-surface-m7-L2-th0.2.zarr --scan $B/volumes/20251216152116-2.399um-0.2m-78keV-masked.zarr --seed 1703 1695 2181 --stack --voxel-um 9.596 -o sheets
-          test "$(ls sheets | wc -l)" -eq 6
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install ".[read,test]"
+      - run: pytest -q --durations=10 -o faulthandler_timeout=900

@@ -1,0 +1,50 @@
+# Runs the commands under "Try it" in the README on real scrolls, as a new user would, on every system that it names.
+name: README commands
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/readme.yml]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: The commands of the README
+        run: |
+          awk '/^## Try it/ {on = 1} /^\| Command/ {on = 0} on && /^```/ {code = !code; next} on && code' README.md | tr -d '\r' > try.sh
+          PS4='+ $(date +%T) ' bash -e -x try.sh
+          date +%T
+      - name: What they wrote
+        run: |
+          python -c "import json; print({k: v for k, v in json.load(open('strip/roll.json')).items() if k != 'slabs'})"
+          test -s strip/turns.csv && test -s addresses/missing.csv && test -s ink/t052.jpg && test -s book/book.pdf && test -s book/index.html
+      - name: Five millimetres of a sealed scroll
+        run: detour-roll PHerc0211 --mm 5 -o sealed
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            */roll.json
+            */turns.csv
+            */cuts
+            addresses/*.csv
+            ink/*.jpg
+            ink/*.csv
+            book/book.pdf
+            book/*.csv
