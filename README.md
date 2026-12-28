@@ -5,6 +5,7 @@ This branch holds the website, <https://let-the-dreamers-rise.github.io/detour/>
 - `index.html` with the folder `browser`: PHerc. 0139 laid flat, to walk along in a browser. It also works from a downloaded copy, without a server.
 - `unrolling.mp4`: the film in which the scroll unrolls from the shape that it has in its CT scan.
 - `PHerc0139.pdf`: the scroll as a book, one page for each column of writing.
+- `banner.jpg`: the whole strip in one picture, 18,101 pixels long, with the number of every column above it. The 2027 Grand Prize asks for such a banner.
 
 All of it shows 5.7 cm of the roll's 18.5 cm of height: the part that the published layers cover.
 
