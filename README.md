@@ -24,6 +24,7 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 - **Its surfaces stay on the papyrus.** They put 95.6% of that sheet on the right turn. The two official spiral fits, which had hand marks and a graphics card, reach 96.8% and 99.3%, and run through air five times as often.
 - **The name of a scroll is all it needs.** For 36 scrolls the catalog has the CT scan and the surface prediction that DETOUR works from, and all 13 sealed scrolls of the 2027 Grand Prize are among them. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
 - **It fits into the pipeline.** VC3D opens its surfaces. The official import and spiral fitter take its files as they are, and it writes [all that the fitter asks for on a new scroll](docs/commands.md#start-the-official-spiral-fitter-on-a-new-scroll).
+- **It writes what the 2027 Grand Prize asks for.** Each column of the text gets one surface, flat and true to size, and one picture with a scale bar, named and numbered as [the rules](https://scrollprize.org/prizes) say. [A banner](https://let-the-dreamers-rise.github.io/detour/banner.jpg) shows the whole strip. When DETOUR lays the 37 published layers of PHerc. 0139 flat again, [every one of them comes out truer to size](docs/results.md#flat-and-true-to-size).
 
 ## Try it
 
@@ -33,16 +34,16 @@ Clone this repository, and in its folder run:
 pip install ".[read]"
 ```
 
-Python 3.10 or newer, on Linux, Windows 11 or macOS (not tested there yet). Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139 in about 10 minutes on four CPU cores, find the papyrus there that no published layer has, and read one turn of it:
+Python 3.10 or newer, on Linux, Windows or macOS. Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139 in about 10 minutes on four CPU cores, find the papyrus there that no published layer has, and read one turn of it:
 
 ```bash
 detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip
 detour-where strip --published --missing -o addresses
-detour-read addresses/missing/t052 -o ink
+detour-read addresses/missing/t047 -o ink
 detour-book strip --published --read addresses/missing ink -o book
 ```
 
-Look at `strip/cuts` first: cuts through the roll with every turn in its colour show at once where the count follows the papyrus. Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
+Look at `strip/cuts` first: cuts through the roll with every turn in its colour show at once where the count follows the papyrus. Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t047.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
 
 To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` counts 5 mm in the middle of a scroll that is still sealed. For files of your own it is `detour-roll PREDICTION --scan SCAN -o strip`, with paths or web addresses.
 
@@ -52,7 +53,8 @@ To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` c
 | [`detour-where`](docs/commands.md#give-any-piece-its-turn) | says on which turns any traced piece lies, where it slides onto another sheet, which pieces are the same papyrus twice, and [what nobody has traced yet](docs/commands.md#what-nobody-has-traced-yet) |
 | [`detour-read`](docs/commands.md#read-the-ink) | reads the ink on turns, or on any other surfaces, straight from the scan |
 | [`detour-book`](docs/commands.md#make-the-scroll-a-book) | puts all readings of a scroll in their place, finds the columns, and writes them as a PDF and as [a page for your browser](docs/commands.md#walk-along-it-in-your-browser) |
-| [`detour-layers`](docs/commands.md#lay-turns-flat-for-the-ink-models) | lays turns flat, as the layers that other ink models take |
+| [`detour-flat`](docs/commands.md#lay-surfaces-flat-true-to-size) | lays any surface flat and true to size, so that the letters on it keep their shape. `detour-where` and `detour-book` do this by themselves |
+| [`detour-layers`](docs/commands.md#layers-for-other-ink-models) | writes the papyrus on and under a surface as the layers that other ink models take |
 | [`detour-axis`](docs/commands.md#find-the-axis-alone) | finds the axis of a scroll (umbilicus) in its surface prediction. `detour-roll` does this by itself |
 | [`detour`](docs/commands.md#trace-single-sheets), [`detour-join`](docs/commands.md#join-blocks) | trace single sheets round the places where two of them touch, and join them block by block |
 
@@ -119,7 +121,7 @@ All 13 sealed scrolls of the 2027 Grand Prize have the two files that DETOUR nee
 
 *PHerc. 0211, a scroll that nobody has opened, over 15.6 of its 17 cm of height: 110 turns in one numbered strip, 8,506 cm² of papyrus, of which 2,733 cm² are holes that DETOUR filled in. It ran on four CPU cores, without a graphics card, and with the scroll team's axis file. Every run of `detour-roll` draws such cuts.*
 
-**Nobody can check these numbers yet**, but a count can contradict itself, and `detour-roll` looks for that and says what it finds. A scroll has one inner end, so the innermost turn must have the same number at every height. Over the first 13.4 cm it is number 22 to 24, but in the last 2.2 cm it is 14, so the numbers there are about eight too low. And a sheet must keep its number from one row of points to the next. It does, except at two heights, 11.8 and 14.4 cm down, where the axis file jumps to the side. [More on this scroll](docs/results.md#pherc-0211-nearly-the-whole-scroll)
+**Nobody can check these numbers yet**, but a count can contradict itself, and `detour-roll` looks for that and says what it finds. A scroll has one inner end, so the innermost turn must have the same number at every height. Over the first 13.4 cm it is number 22 to 24, but in the last 2.2 cm it is 14, so the numbers there are about eight too low. And a sheet must keep its number from one row of points to the next. It does, except at two heights, 11.8 and 14.4 cm down, where the axis file jumps to the side. With the axis that DETOUR now finds by itself the upper one has closed. [More on this scroll](docs/results.md#pherc-0211-nearly-the-whole-scroll)
 
 On two other sealed scrolls published pieces test the count, and DETOUR knew nothing of them. In PHerc. 0800 six small surfaces that the scroll team's software grew by itself come out on six turns in a row. In PHerc. 1447 three published wraps with letters on them, w058, w060 and w062, come out two turns apart, as their names say, but only 36% to 44% of each lies on one of DETOUR's sheets, because this roll is torn at two places.
 
@@ -133,7 +135,7 @@ PHerc. 0211 has a published piece too. In November Priyank Aranke won a First Le
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
 - **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part below, it even pulled a part of that off by a turn.
-- **Where the roll bends like a knee.** The cross-sections of a scan are level. Where the core of a roll runs sideways, its sheets lie flat in them, and the count loses its place, as it does 14 cm down in PHerc. 0211.
+- **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. 14 cm down, PHerc. 0211 is folded like an accordion: whole stretches of its sheets lie almost level there, no level cut can follow them, and the count loses its place. DETOUR says so by itself.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other. That shows whether they agree. It does not prove that they are right.
 

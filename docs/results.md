@@ -113,6 +113,25 @@ The scribe wrote columns of nearly the same width. So if the turns are in the ri
 
 `python benchmarks/columns.py strip book` repeats both tests on any scroll, in under a minute.
 
+## Flat, and true to size
+
+Papyrus does not stretch. So on a true surface every step of the grid is as long as it is on the papyrus, in every direction, and a letter drawn on that grid has its real shape. We measure the share of a surface on which no direction is off by more than 5%:
+
+| PHerc. 0139 | on its own grid | laid flat by [`detour-flat`](commands.md#lay-surfaces-flat-true-to-size) |
+|---|---|---|
+| the 37 published layers, on the 2.4 µm scan | 95.5% (74.9% to 97.9%) | **98.3%** (96.0% to 99.6%) |
+| the turns 28 to 73, as DETOUR counted them | 4.3% (3.3% to 5.1%) | **97.4%** (95.3% to 98.3%) |
+| the 46 columns of [the book](https://let-the-dreamers-rise.github.io/detour/PHerc0139.pdf) | | 97.4% (94.8% to 98.4%) |
+
+*Medians, and in brackets the lowest and the highest.*
+
+- **The published layers** have been laid flat before, by the scroll team's own tools. `detour-flat` brings every one of the 37 nearer to its true size. The one that gains most is w055, from 74.9% to 96.0%.
+- **A turn as it was counted is not a picture yet.** Its columns of points are rays, and where a sheet runs aslant to them they stand far apart. On half of the papyrus some direction is off by more than a quarter. So `detour-where --missing` and `detour-book` lay every surface flat before they write it.
+- **An ink model reads a flat surface a little better,** on the one turn where we tried it. It lies in 18 mm of PHerc. 0139, and the published ink of four layers covers most of it. We read it with Argus V3, once on its own grid and once laid flat, and compared both with that ink. Flat, they agree with r = 0.690 instead of 0.671, and the best F score is 0.670 instead of 0.653. We drew the turn again from blocks of 5 mm: in 95% of the draws the gain in r was between 0.005 and 0.031.
+- **Crushed papyrus is harder.** Of a turn of the sealed scroll PHerc. 0211 that we laid flat, 77% is true to size, and 1% was before.
+
+`detour-flat` prints both shares for every surface that it lays flat, whoever traced it.
+
 ## The axis, without hand marks
 
 Every tool that counts turns has to know where the core of the roll is, at every height. The official axis files (umbilicus) were made by hand, with 49 to 391 points per scroll, and six of the 13 sealed scrolls have no official one. DETOUR finds the axis in the surface prediction, in at most three minutes per scroll. It warms the papyrus of a cross-section evenly in the computer and keeps the outside cold. Heat runs easily along a sheet and badly from one sheet to the next, so a place gets the warmer, the more turns lie around it, whatever shape the roll was pressed into. The axis is the smoothest path through the warmest places of all heights.
@@ -183,7 +202,7 @@ We counted PHerc. 0211 from z 1,702 to 18,398, which is 15.6 of the 17 cm of pap
 
 - **The inner end.** A scroll has one inner end, so the innermost turn must have the same number at every height. At seven of the eight heights in the picture it is number 22 to 24. In the last 2.2 cm, at the bottom of the scroll, it is 14, so the numbers there are about eight too low.
 - **From row to row.** A sheet must keep its number from one row of points to the next, 75 µm away. In a typical row 95% of the points do. At two heights, 11.7 to 11.9 and 14.1 to 14.6 cm below the top of the scroll, fewer than half do. So a turn may have one number above such a place and another one below it.
-- **Why there.** At exactly these two heights the axis file jumps to the side, by 10 and by 17 mm, and the rays on which DETOUR counts jumped with it. At the second one the core of the roll really runs 17 mm to the side within 3 to 4 mm of height. When DETOUR finds the axis by itself it now looks closer at such places. There it stays within 0.3 mm of the core, and the file is up to 11.5 mm away from it.
+- **Why there.** At exactly these two heights the axis file jumps to the side, by 10 and by 17 mm, and the rays on which DETOUR counts jumped with it. The axis that DETOUR now finds by itself stays within 0.3 mm of the core at both places, where the file is up to 11.5 mm away from it. We counted about 1 cm round each of them again with that axis. **The upper place has closed:** at least 92% of the points keep their number from any row to the next, where it was 13% before. **The lower one has not.** There the core of the roll really runs 17 mm to the side within 3 to 4 mm of height, and round it, from z 14,600 to 17,200, the roll is crushed like an accordion. Whole stretches of its sheets lie almost level, so a level cut runs along them and not across. To follow them DETOUR would have to cut the scan at a slant, and it can't yet.
 - **The barcode** ([step 7](how-it-works.md)) confirms 569 cm², all of it between 4.7 and 8.6 cm below the top.
 - **The one published piece** of this scroll, [more on it below](#pherc-0211-rows-of-strokes-beside-the-first-letters), has 68% of its area on one of DETOUR's sheets. A count of the 3.8 cm round it alone gave the same answer.
 
@@ -252,7 +271,7 @@ We also read 27 turns in the 5 mm below (z 9,941 to 10,445), and there we saw on
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
 - **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights below along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the lower 5.7 cm alone is in step with all 37 layers. So if one end of a scroll is crushed, leave it out with `--z0` and `--z1`.
-- **Where the roll bends like a knee.** The cross-sections of a scan are level. Where the core of a roll runs sideways its sheets lie flat in them, and the count loses its place, as it does [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll).
+- **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll) the roll is folded like an accordion: its sheets lie almost level there, and the count loses its place.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other ([step 7](how-it-works.md)). That shows whether they agree. It does not prove that they are right.
 

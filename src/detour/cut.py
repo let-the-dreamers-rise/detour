@@ -8,6 +8,7 @@ import numpy as np
 import scipy.ndimage as ndi
 from numba import njit
 
+from .lettering import letters
 from .lines import UNIT
 from .volume import View
 
@@ -20,12 +21,8 @@ LINE = 2.4  # pixels; the width of a turn
 FAINT = 0.4  # how strongly it is drawn where the map shows nothing and the sheet was filled in
 APART = 60.0  # units; points of a turn that lie farther from each other are not joined
 MANY = 0.9  # share of the largest number of turns that a ray must meet for the numbers to stand along it
-DOT = 4  # pixels in a dot of the letters
-LETTERS = {  # rows of dots from the top down
-    "0": "111 101 101 101 111", "1": "010 110 010 010 111", "2": "111 001 111 100 111", "3": "111 001 111 001 111",
-    "4": "101 101 111 001 001", "5": "111 100 111 001 111", "6": "111 100 111 101 111", "7": "111 001 001 001 001",
-    "8": "111 101 111 101 111", "9": "111 101 111 001 111", "m": "00000 11110 10101 10101 10101", " ": "0 0 0 0 0",
-}  # fmt: skip
+HIGH = 20  # pixels; the height of the numbers
+FREE = 4  # pixels that are left free round them
 
 
 @njit(cache=True)
@@ -48,12 +45,10 @@ def _trace(y, x, strength, colour, half, apart, cover, which):
 
 def _write(picture: np.ndarray, text: str, y: float, x: float):
     """Writes in white on a dark plate, whose middle lies at (y, x) or as near to it as the picture allows."""
-    letters = [np.array([[dot == "1" for dot in line] for line in LETTERS[k].split()]) for k in text]
-    dots = np.pad(np.concatenate([np.pad(k, ((1, 1), (1, 0))) for k in letters], 1), ((0, 0), (0, 1)))
-    plate = np.kron(dots, np.ones((DOT, DOT), bool))[: picture.shape[0], : picture.shape[1], None]
+    plate = np.pad(letters(text, HIGH)[:HIGH], FREE)[: picture.shape[0], : picture.shape[1], None]
     top, left = (int(np.clip(at - n / 2, 0, whole - n)) for at, n, whole in zip((y, x), plate.shape, picture.shape))
     under = picture[top : top + plate.shape[0], left : left + plate.shape[1]]
-    under[:] = np.where(plate, 255, under * 0.2)
+    under[:] = 255 * plate + 0.2 * under * (1 - plate)
 
 
 def _ruler(points: np.ndarray) -> int:
@@ -92,8 +87,8 @@ def draw_cut(scan: View, points: np.ndarray, filled: np.ndarray) -> np.ndarray:
     for t in range(len(COLOURS), len(points), len(COLOURS)):
         if np.isfinite(y[t, ray]):
             _write(picture, str(t), y[t, ray], x[t, ray])
-    long, foot = round(10_000 / UNIT / scan.size * LARGER), len(picture) - 4 * DOT
-    if long < picture.shape[1] - 8 * DOT:
-        picture[foot - DOT : foot, 4 * DOT : 4 * DOT + long] = 255
-        _write(picture, "10 mm", foot - 6 * DOT, 4 * DOT + long / 2)
+    long, foot = round(10_000 / UNIT / scan.size * LARGER), len(picture) - HIGH
+    if long < picture.shape[1] - 2 * HIGH:
+        picture[foot - 4 : foot, HIGH : HIGH + long] = 255
+        _write(picture, "10 mm", foot - 4 - HIGH, HIGH + long / 2)
     return np.rint(picture).astype(np.uint8)

@@ -1,24 +1,27 @@
 """The `detour-book` command: puts everything that was read of a numbered scroll in its place, and writes the scroll as a book.
 
 A scroll was written in columns side by side along one sheet, so its columns are the pages of a book. On the numbered turns they
-follow each other as they were written, and the papyrus that nobody has read yet shows. A page for the browser shows the same strip
-in one piece, to walk along.
+follow each other as they were written, and the papyrus that nobody has read yet shows. Every page is laid flat, true to size, and is
+written as a surface and as a picture. A page for the browser shows the whole strip in one piece, to walk along.
 """
 
 import argparse
 import csv
+import json
 import os
-import re
 import sys
 import tempfile
 import textwrap
 
 import imagecodecs
 import numpy as np
+from scipy import ndimage as ndi
 
 from . import browser
-from .catalog import published_ink
+from .catalog import published_ink, scroll_name
 from .columns import find_columns
+from .flat import lay_flat, read_at
+from .lettering import letters, with_foot
 from .numbered import Turns
 from .pdf import Box, Pdf, Picture, Words
 from .strip import (
@@ -34,6 +37,7 @@ from .strip import (
     own_readings,
     put_together,
 )
+from .tifxyz import surface_area, write_surface
 from .where import finished
 
 COARSE = 4  # rows and columns of the turns of which one is used to see which turns a surface lies on
@@ -41,7 +45,9 @@ WIDE = 20.0  # micrometres that a pixel of a published picture may be wide: a st
 PRINTED = 3  # pixels of a page, on each side, in one of the PDF, which so stays under 10 MB for 40 columns
 LEAD = 4.0  # millimetres before a column begins at which its page does
 REST = 0.25  # share of a column's width
-LEAST = 0.02  # share of a column's papyrus that has to be read for it to get a page
+LEAST = 0.02  # share of a column's papyrus that has to be read for it to get a picture and a page in the PDF
+NUMBERS = 32  # pixels; the height of the numbers over the banner
+LONGEST = 65_000  # pixels that a side of a JPEG may have, a little less than its format allows
 ROW = 300.0  # millimetres of the strip in one row of the contents
 PAPER = 595.0, 842.0  # points of a page of A4, and what is left free round it
 EDGE = 40.0
@@ -76,38 +82,58 @@ def legend(y: float) -> list:
     return out
 
 
-def write_contents(pdf: Pdf, strip: Strip, pages: list[dict], title: str, says: list[str]):
-    """The first pages of the book: what it holds, and the whole strip in rows with the numbers of the columns above it."""
-    overview = np.rint(sum(share[..., None] * np.array(colour) for share, colour in zip((*strip.shares, 1 - sum(strip.shares)), (UNREAD, KNOWN, NEW, WHITE))))
+def overview(strip: Strip) -> np.ndarray:
+    """The whole strip as one small picture, a pixel for `MANY` x `MANY` of it."""
+    ground = sum(share[..., None] * np.array(colour) for share, colour in zip((*strip.shares, 1 - sum(strip.shares)), (UNREAD, KNOWN, NEW, WHITE)))
     black = (np.nan_to_num(strip.ink) * (strip.shares[1] + strip.shares[2]))[..., None]
-    overview = np.rint(overview * (1 - black) + np.array(INK) * black).astype(np.uint8)
+    return np.rint(ground * (1 - black) + np.array(INK) * black).astype(np.uint8)
+
+
+def banner(whole: np.ndarray, pages: list[dict], words: str, um: float) -> np.ndarray:
+    """The whole strip as one picture for people, with the number of every page above it and a mark where each begins. `whole` is the strip,
+    one pixel `um` micrometres wide."""
+    band = np.zeros((2 * NUMBERS, whole.shape[1]))
+    for page in pages:
+        left, right = page["left"] // MANY, min(page["right"] // MANY, whole.shape[1])
+        band[-NUMBERS // 2 :, left : left + 2] = 1
+        number = letters(str(page["column"]), NUMBERS)[:NUMBERS, : right - left]
+        begin = left + (right - left - number.shape[1]) // 2
+        band[NUMBERS // 4 :][:NUMBERS, begin : begin + number.shape[1]] = number
+    band = np.rint(255 - band[..., None] * (255 - np.array(INK))).astype(np.uint8)
+    picture, by = np.concatenate([band, whole]), -(-whole.shape[1] // LONGEST)
+    return with_foot(smaller(picture, by), words, um * by)
+
+
+def write_contents(pdf: Pdf, strip: Strip, whole: np.ndarray, pages: list[dict], title: str, says: list[str]):
+    """The first pages of the book: what it holds, and the whole strip in rows with the numbers of the columns above it."""
     long = round(ROW / strip.pixel / MANY)
+    long = max(long, -(-whole.shape[1] // max(round(whole.shape[1] / long), 1)))  # less than half a row more is shared out among the rows
     points = (PAPER[0] - 2 * EDGE) / long
-    high, y, items = overview.shape[0] * points, PAPER[1] - EDGE - 14, [Words(title, EDGE, PAPER[1] - EDGE - 14, 18, True)]
+    high, y, items = whole.shape[0] * points, PAPER[1] - EDGE - 14, [Words(title, EDGE, PAPER[1] - EDGE - 14, 18, True)]
     for line in (line for text in says for line in textwrap.wrap(text, LETTERS)):
         y -= 15
         items.append(Words(line, EDGE, y, 10))
-    for begin in range(0, overview.shape[1], long):
+    for begin in range(0, whole.shape[1], long):
         if y - high - 20 < EDGE + 14:
             pdf.page(*PAPER, *items, *legend(EDGE - 12))
             items, y = [], PAPER[1] - EDGE + 6
-        row = overview[:, begin : begin + long]
+        row = whole[:, begin : begin + long]
         y -= high + 20
         items.append(Picture(jpeg(row, 85), row.shape[:2], EDGE, y, row.shape[1] * points, high))
         items += [Words(str(page["column"]), EDGE + (page["left"] / MANY - begin) * points, y + high + 3, 8, page["file"] != "") for page in pages if begin <= page["left"] / MANY < begin + long]
     pdf.page(*PAPER, *items, *legend(EDGE - 12))
 
 
-def write_page(pdf: Pdf, strip: Strip, page: dict, picture: np.ndarray, name: str, column: bool):
+def write_page(pdf: Pdf, strip: Strip, page: dict, name: str, kind: str):
     """A page of the book: one column, or one turn if no columns were found."""
-    small = smaller(picture, PRINTED)
-    points = min((PAPER[0] - 2 * EDGE) / small.shape[1], (PAPER[1] - 2 * EDGE - 170) / small.shape[0])
-    wide, high = small.shape[1] * points, small.shape[0] * points
-    y, centimetre = PAPER[1] - EDGE - 48 - high, 5 / strip.pixel * points
+    small, shape = page["small"]
+    points = min((PAPER[0] - 2 * EDGE) / shape[1], (PAPER[1] - 2 * EDGE - 170) / shape[0])
+    wide, high = shape[1] * points, shape[0] * points
+    y, centimetre = PAPER[1] - EDGE - 48 - high, 10 / strip.pixel / PRINTED * points
     items = [
-        Words(f"Column {page['column']}" if column else f"Turn {page['column']}", EDGE, PAPER[1] - EDGE - 14, 18, True),
+        Words(f"{kind.capitalize()} {page['column']}", EDGE, PAPER[1] - EDGE - 14, 18, True),
         Words(f"Turn {page['from_turn']:.2f} to {page['to_turn']:.2f} of {name}, counted from the inside", EDGE, PAPER[1] - EDGE - 32, 10),
-        Picture(jpeg(small, 75), small.shape[:2], EDGE, y, wide, high),
+        Picture(small, shape, EDGE, y, wide, high),
         Box(EDGE, y - 14, centimetre, 2, INK),
         Words("1 cm", EDGE + centimetre + 5, y - 16, 8.5),
     ]
@@ -115,47 +141,78 @@ def write_page(pdf: Pdf, strip: Strip, page: dict, picture: np.ndarray, name: st
     room, rest = int((y - 2 * EDGE) // 13), page["readings"]
     if len(rest) > room:
         rest, more = rest[: room - 1], f"and {len(rest) - room + 1} more, which columns.csv names"
-        items.append(Words(more, EDGE + 50, y - 13 * (room - 1), 9))
+        items.append(Words(more, EDGE + 54, y - 13 * (room - 1), 9))
     for k, (reading, area, published) in enumerate(rest):
         colour, line = KNOWN if published else NEW, y - 13 * k
-        items += [Box(EDGE, line - 1.5, 9, 9, colour), Words(f"{area:.1f} cm²", EDGE + 13, line, 9), Words(reading, EDGE + 50, line, 9)]
+        items += [Box(EDGE, line - 1.5, 9, 9, colour), Words(f"{area:.1f} cm²", EDGE + 13, line, 9), Words(reading, EDGE + 54, line, 9)]
     pdf.page(*PAPER, *items, *legend(EDGE - 12))
 
 
-def bound(strip: Strip, readings: list[Reading], out: str, name: str) -> tuple[list[dict], np.ndarray]:
-    """Writes the pages one by one, and returns what each holds and how far apart the columns are, in millimetres."""
+def write_leaf(strip: Strip, left: int, right: int, folder: str, um: float, about: dict) -> tuple[np.ndarray, float]:
+    """Writes the papyrus between two places of the strip as a flat surface, with `about` in its meta.json. Returns the picture of it that
+    fits the surface, `FINE` pixels from one of its points to the next, and how much of it is true to size."""
+    (ink, whose), (points, filled), step = strip.cut(left, right), strip.points(left, right), strip.turns[0].step
+    net = lay_flat(points, step)
+    where, true = net.where(), round(net.true(), 4)
+    points = read_at(points, where)
+    write_surface(
+        points,
+        folder,
+        step,
+        "detour-book",
+        about["target_volume"],
+        1.0,
+        um,
+        surface_area(points, 2),
+        packed="zlib",
+        filled=read_at(filled, where),
+        true_to_size=true,
+        **{key: value for key, value in about.items() if key != "target_volume"},
+    )
+    where = net.where(FINE) * FINE
+    there = np.isfinite(where[..., 0])
+    places, last = where[there].T, np.array(ink.shape)[:, None] - 1
+    page = np.zeros((2, *there.shape), np.uint8)
+    page[0][there] = np.rint(ndi.map_coordinates(ink, places, np.float32, 1, mode="nearest"))
+    page[1][there] = strip.kind[whose[tuple(np.minimum(np.rint(places).astype(int), last))]]
+    return drawn(*page), true
+
+
+def bound(strip: Strip, readings: list[Reading], out: str, name: str, um: float, about: dict) -> tuple[list[dict], np.ndarray]:
+    """Writes the pages one by one, each as a flat surface and as a picture, and returns what each holds and how far apart the columns
+    are, in millimetres. `about` goes into the meta.json of every surface."""
     begins, end = find_columns(strip.ink, strip.pixel * MANY) * MANY, int(strip.starts[-1])
-    column = len(begins) > 1
-    if column:
+    kind = "column" if len(begins) > 1 else "turn"
+    if kind == "column":
         apart = np.diff(begins)
-        left = np.maximum(begins - round(LEAD / strip.pixel), 0)
+        left = np.maximum(begins - LEAD / strip.pixel, 0).astype(int) // FINE * FINE
         left = np.append(0, left[left > REST * np.median(apart)])  # what is left of the column before the first margin is a page of its own, if it is wide enough
         right, numbers = np.append(left[1:], end), range(1, len(left) + 1)
     else:
         apart, left, right, numbers = np.zeros(0), strip.starts[:-1], strip.starts[1:], [turn.number for turn in strip.turns]
-    square, pages, files = (strip.pixel / 10) ** 2, [], os.path.join(out, "pages")
-    os.makedirs(files, exist_ok=True)
+    square, pages, digits = (strip.pixel / 10) ** 2, [], max(len(str(max(numbers))), 2)
+    os.makedirs(os.path.join(out, "pages"), exist_ok=True)
     for number, a, b in zip(numbers, left.tolist(), right.tolist()):
-        ink, whose = strip.cut(a, b)
-        many = np.bincount(whose.ravel(), minlength=len(readings) + FIRST)
+        many = np.bincount(strip.cut(a, b)[1].ravel(), minlength=len(readings) + FIRST)
         _, nobody, known, new = np.bincount(strip.kind, many, minlength=4)
         page = {"column": number, "from_turn": strip.turn_at(a), "to_turn": strip.turn_at(b - 1e-6), "left": a, "right": b}
         page |= {"width_mm": (b - a) * strip.pixel, "papyrus_cm2": (nobody + known + new) * square, "published_cm2": known * square}
         page |= {"elsewhere_cm2": new * square, "unread_cm2": nobody * square}
         order = np.argsort(-many[FIRST:], kind="stable")
         page["readings"] = [(readings[k].name, many[k + FIRST] * square, readings[k].published) for k in order if many[k + FIRST] * square >= SMALL]
-        page["file"] = ""
+        page |= {"surface": "", "true_to_size": "", "file": ""}
+        if nobody + known + new:
+            leaf = f"pages/{kind}_{number:0{digits}d}"
+            page["surface"] = f"{leaf}.tifxyz"
+            own = {key: round(page[key], 3) for key in ("from_turn", "to_turn")}
+            picture, page["true_to_size"] = write_leaf(strip, a, b, os.path.join(out, page["surface"]), um, about | {kind: number} | own)
         if known + new >= LEAST * max(nobody + known + new, 1):
-            page["file"] = f"pages/{'c' if column else 't'}{number:03d}.jpg"
+            page["file"], small = f"{leaf}.jpg", smaller(picture, PRINTED)
+            page["small"] = jpeg(small, 75), small.shape[:2]
             with open(os.path.join(out, page["file"]), "wb") as f:
-                f.write(jpeg(drawn(ink, strip.kind[whose]), 90))
+                f.write(jpeg(with_foot(picture, f"{name}, {kind} {number}", strip.pixel * 1000), 90))
         pages.append(page)
     return pages, apart * strip.pixel
-
-
-def spoken(name: str) -> str:
-    """A scroll's name as people write it: PHerc. 0139 for PHerc0139, PHerc. Paris 4 for PHercParis4."""
-    return re.sub(r"(?<=[a-z])(?=\d)", " ", re.sub(r"^PHerc\.?\s*", "PHerc. ", name))
 
 
 def run(args) -> dict:
@@ -186,10 +243,13 @@ def run(args) -> dict:
         for turn in turns:
             for reading, pixels in zip(readings, put_together(turn, readings, laid[turn.number], folder)):
                 reading.area_cm2 += int(pixels) * (pixel / 10) ** 2
-    strip = Strip(turns, folder, readings, pixel)
-    found = re.search(r"([^/]+)/volumes/", roll["scan"])
-    name = spoken(found[1]) if found else f"scan {volume}"
-    pages, apart = bound(strip, readings, args.out, name)
+    strip, name = Strip(turns, folder, readings, pixel), scroll_name(roll["scan"]) or f"scan {volume}"
+    with open(os.path.join(turns[0].path, "meta.json")) as f:
+        about = {"target_volume": json.load(f)["target_volume"], "coordinates": {"volume_uuid": volume, "scale_factor": 1.0}}
+    pages, apart = bound(strip, readings, args.out, name, um, about)
+    kind, whole = "column" if len(apart) else "turn", overview(strip)
+    with open(os.path.join(args.out, "banner.jpg"), "wb") as f:
+        f.write(jpeg(banner(whole, pages, f"{name}, {len(pages)} {kind}s", pixel * MANY * 1000), 90))
     total = {key: sum(page[key] for page in pages) for key in ("papyrus_cm2", "published_cm2", "elsewhere_cm2", "unread_cm2")}
     long = strip.starts[-1] * pixel / 10
     says = [f"{long:.0f} cm of papyrus, turn {turns[0].number} to {turns[-1].number} from the outside to the inside"]
@@ -199,13 +259,12 @@ def run(args) -> dict:
     notes = [*args.note, *([THANKS] if args.published else [])]
     with open(os.path.join(args.out, "book.pdf"), "wb") as f:
         pdf = Pdf(f, name)
-        write_contents(pdf, strip, pages, name, says + notes)
+        write_contents(pdf, strip, whole, pages, name, says + notes)
         for page in pages:
             if page["file"]:
-                with open(os.path.join(args.out, page["file"]), "rb") as picture:
-                    write_page(pdf, strip, page, imagecodecs.jpeg_decode(picture.read()), name, bool(len(apart)))
+                write_page(pdf, strip, page, name, kind)
         pdf.end()
-    tables = {"columns.csv": [{k: v for k, v in page.items() if k not in ("left", "right")} | {"readings": ";".join(reading for reading, *_ in page["readings"])} for page in pages]}
+    tables = {"columns.csv": [{k: v for k, v in page.items() if k not in ("left", "right", "small")} | {"readings": ";".join(reading for reading, *_ in page["readings"])} for page in pages]}
     tables["readings.csv"] = [
         {"number": k + FIRST, "name": one.name, "published": one.published, "area_cm2": one.area_cm2, "turns": ";".join(map(str, sorted(one.turns)))}
         | {"surface": one.surface, "picture": one.picture}
@@ -228,7 +287,7 @@ def main(argv=None) -> int:
     p.add_argument("roll", help="folder that detour-roll wrote")
     p.add_argument("--published", action="store_true", help="take the pictures of ink that the scroll team has published of this scroll")
     p.add_argument("--read", nargs=2, action="append", metavar=("SURFACES", "PICTURES"), help="take what detour-read has read: the surfaces and the folder with their pictures")
-    p.add_argument("-o", "--out", required=True, help="folder for book.pdf, index.html (the strip to walk along in a browser), the pages as pictures, the ink on every turn, columns.csv and readings.csv")
+    p.add_argument("-o", "--out", required=True, help="folder for book.pdf, index.html (the strip to walk along in a browser), banner.jpg (all of it in one picture), pages (each as a flat surface and as a picture), turns (the ink on each), columns.csv and readings.csv")
     p.add_argument("--near", type=float, default=56.0, help="a surface lies on a turn that is at most so many micrometres away (default: %(default)s)")
     p.add_argument("--papyrus", action="store_true", help="show the papyrus itself under the ink in the browser, and cuts through the rolled scroll. Both are taken from the scan")
     p.add_argument("--open", type=int, metavar="COLUMN", help="column, or turn if there are no columns, at which index.html opens (default: the one of which most was read)")

@@ -22,8 +22,10 @@ import tifffile
 from numba import get_num_threads, set_num_threads
 from scipy.ndimage import uniform_filter
 
+from .catalog import scroll_name
 from .ink import LAYERS, MODELS, SIDE, Model, weights_file
 from .layers import Flat, between, prepared, scan_options
+from .lettering import with_foot
 from .tifxyz import surface_area, surface_name
 from .volume import Prediction
 
@@ -147,7 +149,7 @@ class Page:
         """Which pixels hold papyrus."""
         return np.isfinite(between(self.flat.points[..., :1], rows * self.flat.step, cols * self.flat.step)[..., 0])
 
-    def finish(self, um: float):
+    def finish(self, um: float, scroll: str | None):
         """Writes the whole picture, once as numbers and once for people, and what it holds."""
         picture = np.load(f"{self.work}.npy", mmap_mode="r")
         ink = np.array(picture[0])
@@ -155,8 +157,9 @@ class Page:
         tifffile.imwrite(f"{self.path}.tif.part", ink, compression="zlib", predictor=True, metadata=None, **resolution)
         rows, cols = (np.arange(max(n // SMALLER, 1)) * SMALLER for n in ink.shape)
         few = [np.mean([p[rows[:, None] + i, cols + j] for i, j in np.ndindex(SMALLER, SMALLER)], 0) for p in picture]
+        look = drawn(*few, self._there(rows, cols), round(EVEN / um / SMALLER))
         with open(f"{self.path}.jpg", "wb") as f:
-            f.write(imagecodecs.jpeg_encode(drawn(*few, self._there(rows, cols), round(EVEN / um / SMALLER)), 90))
+            f.write(imagecodecs.jpeg_encode(with_foot(look, ", ".join(filter(None, (scroll, self.name))), um * SMALLER), 90))
         os.replace(f"{self.path}.tif.part", f"{self.path}.tif")
         found = {"width_mm": ink.shape[1] * um / 1000, "height_mm": ink.shape[0] * um / 1000}
         found |= {"area_cm2": surface_area(self.flat.points) * (um * 1e-4) ** 2, "ink_cm2": int((ink > 127).sum()) * (um * 1e-4) ** 2}
@@ -253,7 +256,7 @@ def run(args) -> dict[str, dict]:
                 progress.add(read_band(models, band, layers.result()))
             for one in pages:
                 if "found" not in one.state:
-                    one.finish(um)
+                    one.finish(um, scroll_name(scan.path))
                 found[one.name] = one.state["found"]
     finally:
         helper.shutdown(cancel_futures=True)

@@ -9,12 +9,15 @@ import imagecodecs
 import numpy as np
 import pytest
 import tifffile
+from scipy.spatial import cKDTree
 from small_roll import CORE, PITCH, axis_at
 from test_known_turns import papyrus
 from test_missing import FIRST, HEIGHTS, SCAN, STEP, UM
 
 from detour import book
-from detour.tifxyz import write_surface
+from detour.lettering import letters
+from detour.numbered import surface
+from detour.tifxyz import surface_area, write_surface
 
 TURNS = range(1, 9)  # the papyrus of the roll, in turns from its inner end: 392 mm of it, 10 mm high
 TALL = np.ptp(HEIGHTS) * UM / 1000
@@ -44,13 +47,18 @@ def even(outer, inner, step):
     return place_at(np.linspace(*ends, round((ends[1] - ends[0]) * 1000 / UM / step) + 1))
 
 
-def writing(place, down):
-    """The ink at places along the papyrus, given in turns, and `down` millimetres from its upper edge: 1 to 255, rows x columns."""
+def written(place, down):
+    """The ink at places on the papyrus, each given in turns along it and in millimetres from its upper edge: 1 to 255."""
     x = along_mm(place) - BEGINS[0]
     column = np.floor(x / APART).astype(int)
     x, (line, letter) = x - column * APART, (np.floor(a / one).astype(int) for a, one in ((down, LINE), (x - column * APART, LETTER)))
-    bump = np.outer(np.sin(np.pi * down / LINE) ** 2, np.where((x < WIDE) & (column >= 0), np.sin(np.pi * x / LETTER) ** 2, 0))
-    return np.rint(1 + 254 * bump * SURE[np.maximum(column, 0), line[:, None] + 1, letter]).astype(np.uint8)
+    bump = np.sin(np.pi * down / LINE) ** 2 * np.where((x < WIDE) & (column >= 0), np.sin(np.pi * x / LETTER) ** 2, 0)
+    return np.rint(1 + 254 * bump * SURE[np.maximum(column, 0), line + 1, letter]).astype(np.uint8)
+
+
+def writing(place, down):
+    """The ink at all of these places along the papyrus in all of these heights, rows x columns."""
+    return written(place, down[:, None])
 
 
 def blots(place, down):
@@ -160,19 +168,29 @@ def test_a_piece_lies_right_however_its_grid_lies(roll, way):
         assert len(off) > 0.1 * whose.size and off.mean() < 4 and np.percentile(off, 99) < 20
 
 
+def page_of(folder, row):
+    """The points of a page's surface and its picture, less what stands at its foot."""
+    points = surface(str(folder / "book" / row["surface"]))
+    picture = imagecodecs.imread(folder / "book" / row["file"])
+    rows, columns = ((n - 1) * book.FINE + 1 for n in points.shape[:2])
+    assert picture.shape[0] > rows and picture.shape[1] >= columns and (picture[: rows - 8, columns + 8 :] > 250).all()
+    return points, picture[:rows, :columns]
+
+
 def test_the_columns_are_the_pages(roll, capsys):
     folder, cut = roll
     cut("most", 1, 4.3, published=True)
     cut("rest", 4.6, 9)
-    columns, readings, turns = ask(folder, "--published", *own(folder))
-    assert [row["column"] for row in columns] == [str(k + 1) for k in range(len(BEGINS))]
+    columns, readings, _ = ask(folder, "--published", *own(folder))
+    names = [f"column_{k + 1:02d}" for k in range(len(BEGINS))]
+    assert [(row["column"], row["surface"], row["file"]) for row in columns] == [(str(int(name[-2:])), f"pages/{name}.tifxyz", f"pages/{name}.jpg") for name in names]
     begins = place_at(BEGINS)
     lead = book.LEAD * 1.5 / along_mm(8.5)  # no column begins further from its page's edge than this many turns
     assert float(columns[0]["from_turn"]) - FIRST == TURNS.stop and float(columns[-1]["to_turn"]) - FIRST == pytest.approx(TURNS.start, abs=1e-3)
     for k, row in enumerate(columns):
         assert k == 0 or -0.01 < float(row["from_turn"]) - FIRST - begins[k] < 0.05 + lead
-        picture = imagecodecs.imread(folder / "book" / row["file"])
-        assert picture.shape[:2] == (max(ink.shape[0] for ink, *_ in turns.values()), pytest.approx(float(row["width_mm"]) / 1000 / (UM * STEP / book.FINE) * 1e6, rel=0.01))
+        points, _ = page_of(folder, row)
+        assert (np.array(points.shape[:2]) - 1) * STEP * UM / 1000 == pytest.approx([TALL, float(row["width_mm"])], abs=0.2)
     assert float(columns[1]["width_mm"]) == pytest.approx(APART, rel=0.05)
     area = {name: sum(float(row[name]) for row in columns) for name in ("papyrus_cm2", "published_cm2", "elsewhere_cm2", "unread_cm2")}
     assert area["papyrus_cm2"] == pytest.approx(area["published_cm2"] + area["elsewhere_cm2"] + area["unread_cm2"], abs=0.02)
@@ -184,20 +202,85 @@ def test_the_columns_are_the_pages(roll, capsys):
     assert f"{len(columns)} columns of writing, one every 4.8 cm" in capsys.readouterr().out
 
 
-def test_the_page_of_a_column_shows_it(roll):
+def test_every_page_is_a_flat_surface_and_its_picture_fits(roll):
+    folder, cut = roll
+    cut("all", 1, 9)
+    marked = folder / "roll" / "turns" / f"t{FIRST + 4:03d}"
+    z = tifffile.imread(marked / "z.tif")
+    marks, winds, top = np.zeros(z.shape, np.uint8), "in" if z[0, 0] < z[-1, 0] else "out", z[0, 0]
+    marks[:, : z.shape[1] // 2] = 255
+    tifffile.imwrite(marked / "filled.tif", marks)
+    columns, _, _ = ask(folder, *own(folder))
+    places = np.linspace(TURNS.start, TURNS.stop - 1e-9, 60_000)
+    tree = cKDTree(papyrus(places, winds, heights=np.zeros(1))[0, :, :2])
+    area, filled, before = 0, 0, None
+    for row in columns:
+        points, picture = page_of(folder, row)
+        there, z = np.isfinite(points[..., 0]), points[..., 2]
+        middle = np.array(axis_at(z[there])).T - np.array(axis_at(0.0))
+        place = places[tree.query(points[there][:, :2] - middle)[1]]  # the roll leans a little
+        down = np.abs(z[there] - top) * UM / 1000
+        ink = picture[:: book.FINE, :: book.FINE].astype(float).mean(-1)[there]
+        assert np.corrcoef(book.BLACK[written(place, down)], ink)[0, 1] < -0.985
+        with open(folder / "book" / row["surface"] / "meta.json") as f:
+            meta = json.load(f)
+        assert (meta["name"], meta["column"], meta["scale"]) == (f"column_{int(row['column']):02d}", int(row["column"]), [1 / STEP] * 2)
+        assert meta["coordinates"] == {"volume_uuid": SCAN, "scale_factor": 1.0} and meta["target_volume"] == f"{SCAN}-map-L0-th0.5.zarr"
+        assert meta["true_to_size"] > 0.99 and float(row["true_to_size"]) == pytest.approx(meta["true_to_size"], abs=1e-3)
+        area, filled = area + meta["area_cm2"], filled + (tifffile.imread(folder / "book" / row["surface"] / "filled.tif") > 0).sum() * (STEP * UM * 1e-4) ** 2
+        ends = np.nanmean(points[:, [0, -1]], 0)
+        assert before is None or np.linalg.norm(ends[0] - before) < 3 * STEP  # the pages follow each other without a gap
+        before = ends[1]
+    turns = [surface_area(surface(str(folder / "roll" / "turns" / f"t{t + FIRST:03d}"))) * (UM * 1e-4) ** 2 for t in TURNS]
+    # every page ends up to a step early on each side, which is 2% of so low a roll
+    assert sum(turns) * 0.975 < area < sum(turns) and filled == pytest.approx(turns[3] / 2, rel=0.03)
+
+
+def test_every_bar_is_a_centimetre_long(roll):
     folder, cut = roll
     cut("all", 1, 9)
     columns, _, _ = ask(folder, *own(folder))
-    borders = np.arange(TURNS.stop, TURNS.start - 1, -1)
-    turn_ends = -borders - FIRST, along_mm(borders)  # between them, turns are counted in even steps
-    for row in columns[1:-1]:
-        picture = imagecodecs.imread(folder / "book" / row["file"]).astype(float).mean(-1)
-        ends = np.interp([-float(row[name]) for name in ("from_turn", "to_turn")], *turn_ends)
-        place = place_at(np.linspace(*ends, picture.shape[1]))
-        right = book.BLACK[writing(place, np.arange(picture.shape[0]) / picture.shape[0] * TALL)]
-        assert np.corrcoef(right.ravel()[::7], picture.ravel()[::7])[0, 1] < -0.97
-        blank = along_mm(place) - ends[0] < book.LEAD - 1.5
-        assert picture[:, blank].min() > 180 > picture[:, ~blank].min() + 100
+    raw = (folder / "book" / "book.pdf").read_bytes()
+    bars = [(float(wide), float(bar)) for wide, bar in re.findall(rb"q ([\d.]+) 0 0 [\d. ]+ cm /P1 Do Q\n[\d. ]+ rg [\d.]+ [\d.]+ ([\d.]+) 2.00 re f", raw)]
+    assert len(bars) == len(columns)
+    pixel = STEP / book.FINE * UM / 1000
+    for (wide, bar), row in zip(bars, columns):
+        points, _ = page_of(folder, row)
+        assert 10 * wide / bar == pytest.approx((points.shape[1] - 1) * STEP * UM / 1000, rel=0.01)
+        foot = imagecodecs.imread(folder / "book" / row["file"])[(points.shape[0] - 1) * book.FINE + 1 :, :, 0]
+        assert (foot[len(foot) // 2] < 128).argmin() * pixel == pytest.approx(10, abs=0.05)
+    whole = imagecodecs.imread(folder / "book" / "banner.jpg")[..., 0]
+    foot = whole[2 * book.NUMBERS + round(TALL / pixel) // book.MANY :]
+    assert (foot[len(foot) // 2] < 128).argmin() * pixel * book.MANY == pytest.approx(10, abs=0.3)
+
+
+@pytest.mark.parametrize("roll", ["in"], indirect=True)
+@pytest.mark.parametrize("row, rows", [(120.0, 3), (150.0, 3), (500.0, 1)])
+def test_no_short_row_is_left_over(roll, monkeypatch, row, rows):
+    folder, cut = roll
+    cut("all", 1, 9)
+    monkeypatch.setattr(book, "ROW", row)
+    ask(folder, *own(folder))
+    first = (folder / "book" / "book.pdf").read_bytes().split(b"(Column 1) Tj")[0]
+    wide = [float(mm) for mm in re.findall(rb"q ([\d.]+) 0 0 [\d. ]+ cm /P\d+ Do Q", first)]
+    mm = float(along_mm(TURNS.start))
+    assert len(wide) == rows and sum(wide) / (book.PAPER[0] - 2 * book.EDGE) == pytest.approx(mm / max(row, mm / rows), rel=0.01)
+
+
+def test_the_banner_names_every_column(roll):
+    folder, cut = roll
+    cut("all", 1, 9)
+    columns, _, _ = ask(folder, *own(folder))
+    band = imagecodecs.imread(folder / "book" / "banner.jpg")[: 2 * book.NUMBERS, :, 0]
+    small = STEP / book.FINE * UM / 1000 * book.MANY
+    ends = np.cumsum([0, *(float(row["width_mm"]) / small for row in columns)])
+    for row, left, right in zip(columns, ends, ends[1:]):
+        number = letters(row["column"], book.NUMBERS)[: book.NUMBERS]
+        there = 255 - band[book.NUMBERS // 4 :][: book.NUMBERS, round(left) + 4 : round(right) - 2].astype(int)
+        first, last = np.flatnonzero((there > 128).any(0))[[0, -1]]
+        assert abs((there[:, first : first + number.shape[1]] > 128) != (number > 0.5)).mean() < 0.05 and last - first <= number.shape[1]
+        assert first + round(left) + 4 + number.shape[1] / 2 == pytest.approx((left + right) / 2, abs=3)
+        assert band[-4, max(round(left) - 2, 0) : round(left) + 3].min() < 100  # the mark where it begins
 
 
 def test_without_columns_every_turn_is_a_page(roll, capsys):
@@ -206,8 +289,9 @@ def test_without_columns_every_turn_is_a_page(roll, capsys):
     cut("outer", 6.1, 6.9, ink=blots)
     columns, _, turns = ask(folder, *own(folder))
     assert [int(row["column"]) - FIRST for row in columns] == sorted(turns, reverse=True) == [6, 5, 4, 3, 2]
-    assert [row["file"] for row in columns] == [f"pages/t{t + FIRST:03d}.jpg" if t in (2, 3, 6) else "" for t in (6, 5, 4, 3, 2)]
-    assert sorted(os.listdir(folder / "book" / "pages")) == [f"t{t + FIRST:03d}.jpg" for t in (2, 3, 6)]
+    assert [row["file"] for row in columns] == [f"pages/turn_{t + FIRST}.jpg" if t in (2, 3, 6) else "" for t in (6, 5, 4, 3, 2)]
+    files = {f"turn_{t + FIRST}.tifxyz" for t in range(2, 7)} | {f"turn_{t + FIRST}.jpg" for t in (2, 3, 6)}
+    assert set(os.listdir(folder / "book" / "pages")) == files
     assert "No even row of columns" in capsys.readouterr().out
 
 

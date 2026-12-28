@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from detour import cut
-from detour.lines import UNIT
+from detour.lettering import letters
 from detour.volume import View
 
 ANGLES = np.linspace(0, 2 * np.pi, 361)  # the last one is the first one again
@@ -120,34 +120,10 @@ def test_every_tenth_turn_carries_its_number(monkeypatch):
         assert ((points[t, 270, :2] - begin + 0.5) * cut.LARGER - 0.5) == pytest.approx([x, y])
 
 
-def test_letters_can_be_read_and_stay_inside_the_picture():
+def test_a_number_stands_on_a_dark_plate_inside_the_picture():
     picture = np.full((60, 100, 3), 100.0)
     cut._write(picture, "17", 0, 95)
-    high, wide = 7 * cut.DOT, 9 * cut.DOT
-    plate = picture[:high, -wide:, 0]
+    number = np.pad(letters("17", cut.HIGH)[: cut.HIGH], cut.FREE)
+    high, wide = number.shape
     assert (picture[high:] == 100).all() and (picture[:, :-wide] == 100).all()
-    dots = plate[cut.DOT // 2 :: cut.DOT, cut.DOT // 2 :: cut.DOT] == 255
-    assert ["".join(".#"[int(k)] for k in row) for row in dots] == [
-        ".........",
-        "..#..###.",
-        ".##....#.",
-        "..#....#.",
-        "..#....#.",
-        ".###...#.",
-        ".........",
-    ]
-    assert (plate[plate < 255] == 20).all()
-
-
-def test_the_bar_is_ten_millimetres_long():
-    points = rings(2, first=900, middle=(1000, 1000))
-    picture, _ = drawn(points, wide=2000)
-    row = picture[-5 * cut.DOT + 2, :, 0]
-    assert (row == 255).sum() == round(10_000 / UNIT * cut.LARGER)
-    small, _ = drawn(rings(2))  # there is no room for it
-    assert (small[-5 * cut.DOT + 2, : 8 * cut.DOT, 0] == 0).all()
-
-
-def test_a_scan_without_any_papyrus_in_the_cut_stays_black():
-    picture, _ = drawn(rings(1))
-    assert picture.dtype == np.uint8 and (picture.max(2) == 0).mean() > 0.9
+    assert picture[:high, -wide:] == pytest.approx(np.repeat(20 + 235 * number[..., None], 3, 2), abs=0.01)

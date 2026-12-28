@@ -32,7 +32,10 @@ jobs:
       - name: What they wrote
         run: |
           python -c "import json; print({k: v for k, v in json.load(open('strip/roll.json')).items() if k != 'slabs'})"
-          test -s strip/turns.csv && test -s addresses/missing.csv && test -s ink/t052.jpg && test -s book/book.pdf && test -s book/index.html
+          head -n 60 addresses/missing.csv | cut -d, -f1-8
+          cat ink/read.csv book/columns.csv book/readings.csv
+          test -s ink/t047.jpg && test -s book/book.pdf && test -s book/index.html && test -s book/banner.jpg
+          ls book/pages | head -n 6 && ls -d book/pages/*.tifxyz | wc -l
       - name: Five millimetres of a sealed scroll
         run: detour-roll PHerc0211 --mm 5 -o sealed
       - uses: actions/upload-artifact@v6

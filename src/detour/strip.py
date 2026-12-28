@@ -230,6 +230,21 @@ class Strip:
                 parts.append([page[:, max(left - begin, 0) : right - begin] for page in self._read(k)])
         return tuple(np.concatenate(part, 1) for part in zip(*parts))
 
+    def points(self, left: int, right: int) -> tuple[np.ndarray, np.ndarray]:
+        """The papyrus between two places that lie on columns of points: the points themselves, rows x columns x xyz and as high as the strip,
+        and which of them were filled in where the map shows nothing."""
+        parts = []
+        for turn, top, begin, end in zip(self.turns, self.tops, self.starts[:-1], self.starts[1:]):
+            if begin < right and end > left:
+                points, marks = surface(turn.path), os.path.join(turn.path, "filled.tif")
+                filled = tifffile.imread(marks) > 0 if os.path.exists(marks) else np.zeros(points.shape[:2])
+                part = np.full((self.high // FINE + 1, points.shape[1], 4), np.nan)
+                part[round(top / FINE) :][: len(points)] = np.dstack([points, filled])
+                first = max(left - begin, 0) // FINE + (len(parts) > 0)  # a turn begins with the last points of the one before
+                parts.append(part[:, first : (right - begin) // FINE + 1])
+        found = np.concatenate(parts, 1)
+        return found[..., :3], found[..., 3] == 1
+
     def turn_at(self, place: float) -> float:
         """The turn on which a place along the strip lies, and how far out on it: 7 to 8 on turn 7."""
         k = min(max(int(np.searchsorted(self.starts, place, side="right")) - 1, 0), len(self.turns) - 1)

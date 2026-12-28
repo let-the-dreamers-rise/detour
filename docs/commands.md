@@ -77,18 +77,18 @@ In a numbered scroll every place on the papyrus has an address: its turn, and ho
 
 ```
 20260108000000-w041_2026010816: 37.7 cm2, 35% of it at heights that were numbered. Of that part
-    60% on one sheet, turn 46.72 to 47.82
-    35% elsewhere, mostly 1 turn further out. It leaves the sheet near 17902, 10584, 14440
+    60% on one sheet, turn 41.72 to 42.81
+    35% elsewhere, mostly 1 turn further out. It leaves the sheet near 17903, 10704, 14278
     5% with no turn near
     89% the same papyrus as 20260206000000-w042_2026020613
 20260206000000-w042_2026020613: 36.1 cm2, 36% of it at heights that were numbered. Of that part
-    51% on one sheet, turn 46.73 to 47.79
-    45% elsewhere, mostly 1 turn further out. It leaves the sheet near 17476, 10207, 16462
+    51% on one sheet, turn 41.73 to 42.79
+    45% elsewhere, mostly 1 turn further out. It leaves the sheet near 8565, 14213, 16554
     4% with no turn near
     92% the same papyrus as 20260108000000-w041_2026010816
 ```
 
-- **Which turns.** Turn 46.72 is on `t046`, 72% of the way out to `t047`. A piece may go round the scroll many times.
+- **Which turns.** Turn 41.72 is on `t041`, 72% of the way out to `t042`. A piece may go round the scroll many times.
 - **Where it leaves its sheet.** A piece that stays on one sheet comes one turn further each time it has gone round. Where that breaks, the piece has slid onto another sheet, or DETOUR has miscounted, and that is the place to look at.
 - **The same papyrus twice.** These two layers are almost the same papyrus, and w045 and w046 are to about 80%. Of the other neighbours among the 37 published layers none share more than about a third.
 
@@ -103,46 +103,64 @@ detour-where strip --published --missing -o addresses
 `--published` takes every surface of this scroll that the scroll team's catalog lists in the voxels of the same scan. `--missing` turns the question round: which papyrus lies on none of the pieces? For PHerc. 0139 the command reads the 37 published layers and ends with
 
 ```
-Missing: 619.4 of 1050.1 cm2 lie on none of these pieces
-    none lies on turns 6 to 26, 68 to 123
-    turn 65.19 to 68.05: 38.5 cm2, beside 20250223000000-w059_2025022312, 20260210000000-w058_2026021020
-    turn 50.39 to 52.76: 15.7 cm2, beside 20260206000001-w047_2026020613, 20260325000000-w046_20260325, 20260126000000-w045_2026012619, 20260115000000-w044_2026011522 and 1 more
-    turn 26.96 to 29.01: 15.3 cm2, beside 20260311000000-w023_202603112281
-    turn 47.09 to 47.51: 1.5 cm2, beside 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260112000000-w043_2026011217, 20250831000000-w040_2025083102
-    turn 46.09 to 46.39: 1.5 cm2, beside 20250831000000-w040_2025083102, 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260302000000-w039_2026030210
+Missing: 619.6 of 1050.2 cm2 lie on none of these pieces
+    none lies on turns 1 to 21, 64 to 118
+    turn 60.19 to 64.04: 52.4 cm2, beside 20250223000000-w059_2025022312, 20260210000000-w058_2026021020
+    turn 45.40 to 47.76: 15.6 cm2, beside 20260206000001-w047_2026020613, 20260325000000-w046_20260325, 20260126000000-w045_2026012619, 20260115000000-w044_2026011522 and 1 more
+    turn 21.97 to 23.99: 15.2 cm2, beside 20260311000000-w023_202603112281
+    turn 41.09 to 41.39: 1.5 cm2, beside 20250831000000-w040_2025083102, 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260302000000-w039_2026030210
+    turn 42.13 to 42.51: 1.4 cm2, beside 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260112000000-w043_2026011217, 20250831000000-w040_2025083102
     9 smaller gaps
 ```
 
-- **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip` and reaching 2 mm onto the pieces beside it, ready for [`detour-read`](#read-the-ink).
+- **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip`, reaching 2 mm onto the pieces beside it, and [laid flat](#lay-surfaces-flat-true-to-size), ready for [`detour-read`](#read-the-ink).
 - **`addresses/missing.csv`** says for every turn how much of it is missing, from where to where, which pieces cover the rest, and which surface holds the missing part. For a turn that no piece touches that is the turn itself, in `strip/turns/`.
 
-The gap of 15.7 cm² beside w047 and w046 is part of a larger one, with [a whole column of writing on it](results.md#papyrus-that-no-published-layer-has).
+The gap of 15.6 cm² beside w047 and w046 is part of a larger one, with [a whole column of writing on it](results.md#papyrus-that-no-published-layer-has).
 
 Name your own pieces as well, `detour-where strip my_patches --published --missing -o addresses`, and the answer is what is left after them: where to trace next.
 
-## Lay turns flat for the ink models
-
-`detour-read` needs no flat layers. For other ink models, or to look at the papyrus layer by layer:
+## Lay surfaces flat, true to size
 
 ```bash
-detour-layers strip/turns/t058 strip/turns/t059 -o flat
+detour-flat strip/turns -o flat
 ```
 
-This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one. The scan is the one that the surfaces themselves name. `--scan` gives it for surfaces that name none.
+Papyrus doesn't stretch, but the grid of a surface may. Where a sheet runs aslant or bends, the points of a turn lie further apart in one place and closer together in another. Drawn on that grid, a letter comes out too wide or too narrow. `detour-flat` finds a new grid with even steps along the papyrus, and writes every surface on it, under its own name and in its true shape. It takes any tifxyz surface, whoever traced it, and says how much of it is true to size:
+
+```
+t053: 97% of it within 5% of its true size, 4% before
+```
+
+A turn of 75 by 57 mm takes about 5 seconds on one CPU core.
+
+- **How.** The surface becomes a net of small triangles. The net is laid into the plane so that every triangle keeps its shape and size as well as its neighbours let it. This is a known method, "as rigid as possible" (Liu and others 2008), and VC3D has flattening tools of its own.
+- **Tears.** A place that cannot be laid flat is torn, or has slipped to another sheet. DETOUR lets such places count for less and less, so the sound papyrus beside them keeps its size.
+- **When you need it.** `detour-where --missing` and `detour-book` lay their surfaces flat by themselves. The turns in `strip/turns` stay as they were counted, because they join without a seam: the last column of points of one turn is the first of the next. An ink model reads a flat surface [a little better](results.md#flat-and-true-to-size).
+
+## Layers for other ink models
+
+`detour-read` needs no layers. For other ink models, or to look at the papyrus layer by layer:
+
+```bash
+detour-layers strip/turns/t053 strip/turns/t054 -o layers
+```
+
+This writes `layers/t053.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one. The scan is the one that the surfaces themselves name. `--scan` gives it for surfaces that name none.
 
 ## Read the ink
 
 ```bash
 pip install ".[read]"
-detour-read strip/turns/t052 -o ink
+detour-read strip/turns/t047 -o ink
 ```
 
 This reads the turn with the gap in it. `detour-read` takes any tifxyz surfaces in the scan's voxels, or whole folders of them, such as `strip/turns` and `addresses/missing`, and finds their scan as `detour-layers` does.
 
 | In the output folder | What it holds |
 |---|---|
-| `t052.jpg` | the writing as a picture: ink in black on the papyrus as the scan shows it, white where there is none |
-| `t052.tif` | how likely every pixel is ink, from 0 to 255, in the pixels that `detour-layers` writes (9.6 µm) |
+| `t047.jpg` | the writing as a picture: ink in black on the papyrus as the scan shows it, white where there is none. Below it a bar of 1 cm and the names of the scroll and the surface |
+| `t047.tif` | how likely every pixel is ink, from 0 to 255, in the pixels that `detour-layers` writes (9.6 µm) |
 | `read.csv` | the size of every surface, its area of papyrus, and how much of it is ink |
 
 The models look through 17 layers of papyrus at a time. `detour-read` lays these flat in memory, window by window, and writes only the pictures, while the flat layers of the example's 18 mm of scroll would fill about 19 GB. A turn of 75 by 18 mm takes 4 to 6 minutes on four CPU cores. A run that was stopped goes on where it was. PyTorch takes a graphics card if there is one, but we have not been able to try that.
@@ -180,16 +198,18 @@ A scroll was written in columns, side by side along one sheet. So its columns ar
 |---|---|
 | `book.pdf` | first the whole strip in rows, with the number of every column above it, then the columns, one on a page, 56 µm a pixel |
 | `index.html` | [the whole strip in your browser](#walk-along-it-in-your-browser), with the place of every letter in the scan. Its pictures are in the folder `browser` |
-| `pages/c001.jpg`, … | the same pages in full size, 19 µm a pixel |
-| `columns.csv` | from which turn to which every column runs, how wide it is, and how much of its papyrus was read on published surfaces, on others only, or by nobody |
+| `pages/column_01.tifxyz`, … | the surface of every column, [flat and true to size](#lay-surfaces-flat-true-to-size) |
+| `pages/column_01.jpg`, … | the column as a picture, on the same grid with four pixels from point to point (19 µm a pixel), and below it a bar of 1 cm and the name of the scroll. There is none for a column of which less than 2% was read |
+| `banner.jpg` | the whole strip in one long picture, with the number of every column above it |
+| `columns.csv` | from which turn to which every column runs, how wide it is, how much of its papyrus was read on published surfaces, on others only, or by nobody, and how much of its surface is true to size |
 | `readings.csv` | every reading, the turns it lies on, and how much the book takes from it |
-| `turns/t053.tif` | the ink on every turn: 0 where nothing was read, and from 1 to 255 how likely it is ink |
-| `turns/t053-reading.tif` | whose reading every pixel is: 0 where there is no papyrus, 1 where nobody has read it, and from 2 on the number in `readings.csv` |
+| `turns/t047.tif`, … | the ink on every turn: 0 where nothing was read, and from 1 to 255 how likely it is ink |
+| `turns/t047-reading.tif`, … | whose reading every pixel is: 0 where there is no papyrus, 1 where nobody has read it, and from 2 on the number in `readings.csv` |
 
 On the pages published readings lie on beige, your own on blue, and papyrus that nobody has read is grey.
 
 - **How it finds the columns.** Where the ink begins after a blank strip from top to bottom, a column may begin. DETOUR looks for the distance at which such places follow each other most evenly along the strip, and for the most even row of them. A column that has not been read gets its place from its neighbours, and its number stands in thin type.
-- **If there is no such rhythm,** the command says so and gives every turn a page. It also cuts the strip into short pieces and joins them in random order, 40 times. If one of these has as even a row as the real strip, the row could be chance, and counts as none.
+- **If there is no such rhythm,** the command says so and gives every turn a page, `pages/turn_47.tifxyz` and so on. It also cuts the strip into short pieces and joins them in random order, 40 times. If one of these has as even a row as the real strip, the row could be chance, and counts as none.
 
 | Option | What it does |
 |---|---|
@@ -197,6 +217,18 @@ On the pages published readings lie on beige, your own on blue, and papyrus that
 | `--open 25` | the column at which the browser opens. Without it, the one of which most has been read |
 | `--note "…"` | a line about this scroll for the first page of the book and for *About this page* in the browser. It may be given several times |
 | `--near` | how far from a turn a surface may lie and still count as lying on it (56 µm) |
+
+### The form that the Grand Prize asks for
+
+The [2027 Grand Prize](https://scrollprize.org/prizes) is for a scroll that is unrolled as a whole, and its rules say how it has to be handed in: one flat surface for every column, `column_01.tifxyz` and so on in the order of the windings, one picture for each under the same name, with a bar of 1 cm and the name of the scroll, and a banner of the whole scroll with the number of each column. `detour-book` writes just that.
+
+Its pictures show every reading there is, also the published ones, which were made on other surfaces. For pictures that come straight from the scan and from the very surface they are named after, read the pages themselves:
+
+```bash
+detour-read book/pages -o images
+```
+
+This is only the form. The rules also ask for the scroll's whole surface, and for columns in which 70% of the letters can be read, and no sealed scroll is that far yet.
 
 ### Walk along it in your browser
 

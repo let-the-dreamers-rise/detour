@@ -12,6 +12,7 @@ from small_ink import small_model
 from small_roll import write_level
 
 from detour import ink, layers
+from detour.lettering import with_foot
 from detour.read import bands, main
 from detour.tifxyz import write_surface
 from detour.volume import Prediction
@@ -145,7 +146,9 @@ def test_what_is_written_about_the_surfaces(scan, model, turns, tmp_path, capsys
     for row in rows:
         found, look = tifffile.imread(tmp_path / "ink" / f"{row['name']}.tif"), (tmp_path / "ink" / f"{row['name']}.jpg").read_bytes()
         look = imagecodecs.jpeg_decode(look)
-        assert look.shape == (found.shape[0] // 2, found.shape[1] // 2, 3)
+        drawn = found.shape[0] // 2, found.shape[1] // 2
+        foot = with_foot(np.zeros((*drawn, 3), np.uint8), row["name"], 2 * 9.6)[drawn[0] :]
+        assert abs(look[drawn[0] :].astype(int) - foot).max() < 60 and look.shape == (drawn[0] + len(foot), foot.shape[1], 3)
         assert abs(float(row["ink_cm2"]) - (found > 127).sum() * 9.6e-4**2) < 0.006
     assert (look[8 * 20 + 4 : 8 * 22 - 4, 8 * 12 + 4 : 8 * 15 - 4] > 250).all() and look[:40, :40].mean() < 230  # white in the hole, else papyrus
     with open(tmp_path / "ink" / "work" / "t001.json") as f:

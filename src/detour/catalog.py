@@ -40,6 +40,13 @@ def _files(scan: dict, kind: str) -> list[str]:
     return [f"{OPEN_DATA}/{origin['path'].rstrip('/')}" for data in listed for origin in data.get("origins") or []]
 
 
+def scroll_name(scan: str) -> str | None:
+    """The name of the scroll of which this is a scan, as people write it: PHerc. 0139 for …/PHerc0139/volumes/…, PHerc. Paris 4 for PHercParis4.
+    None where the address does not say it."""
+    found = re.search(r"([^/]+)/volumes/", scan)
+    return re.sub(r"(?<=[a-z])(?=\d)", " ", re.sub(r"^PHerc\.?\s*", "PHerc. ", found[1])) if found else None
+
+
 def _short(name: str) -> str:
     """What every spelling of a scroll's name has in common: PHerc0139, PHerc. 139 and 0139 are one scroll."""
     return re.sub(r"[^a-z0-9]", "", name.lower()).removeprefix("pherc").lstrip("0")
