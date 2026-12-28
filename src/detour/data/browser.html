@@ -78,6 +78,8 @@ dialog p, dialog dl, dialog ul { color: #d6d2c8; text-wrap: pretty; }
 dialog ul { padding-left: 1.1rem; }
 dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1rem; }
 dialog dd { margin: 0; }
+dialog a { color: inherit; text-underline-offset: 0.2em; }
+dialog a:hover { color: var(--here); }
 dialog form { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 1rem 0 0.75rem; background: var(--raised); }
 #hint { position: absolute; left: 1.5rem; bottom: 0.35rem; color: var(--quiet); font-size: 0.8125rem; pointer-events: none; transition: opacity 0.4s; }
 .opening #hint { opacity: 0; }
@@ -183,6 +185,7 @@ noscript { grid-area: strip; padding: 2rem; }
   <dl><dt>← →</dt><dd>walk along the strip</dd><dt>Page Up, Page Down</dt><dd>page before, page after</dd><dt>+ −</dt><dd>zoom</dd><dt>0</dt><dd>show the whole height</dd><dt>Enter, Escape</dt><dd>mark the middle, take the mark away</dd></dl>
   <h3>This scroll</h3>
   <div id="notes"></div>
+  <p><a href="https://github.com/let-the-dreamers-rise/detour" target="_blank" rel="noopener">DETOUR</a>, a free program, counted the turns of the roll in its scan and wrote this page.</p>
 </dialog>
 <noscript>This page draws the scroll with JavaScript, which is turned off in your browser.</noscript>
 <script src="browser/strip.js"></script>

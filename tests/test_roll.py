@@ -276,6 +276,36 @@ def test_a_run_stopped_in_the_long_count_goes_on_from_there(counted, tmp_path, m
     assert table(new) == table(out)
 
 
+def test_a_run_stopped_between_two_slabs_goes_on_after_the_last_one_laid_out(counted, tmp_path, monkeypatch):
+    _, args, out = counted
+    put, lay, new, laid = roll.Work.put, roll.clean_sheets, f"{tmp_path}/out", []
+
+    def stop(work, name, **arrays):
+        put(work, name, **arrays)
+        if name == "laid" and arrays["steps"] == 2:
+            raise KeyboardInterrupt
+
+    def seen(*v):
+        laid.append(1)
+        return lay(*v)
+
+    def go_on():
+        """How many slabs a run in the same folder lays out."""
+        laid.clear()
+        assert roll.main([new if v == out else v for v in args]) == 0
+        return len(laid)
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(roll.Work, "put", stop)
+        again(counted, tmp_path, monkeypatch, lambda work: None, ("sheets*",))
+    monkeypatch.setattr(roll, "clean_sheets", seen)
+    assert go_on() == 1 and table(new) == table(out)
+    assert np.array_equal(np.load(f"{new}/work/sheets.npy"), np.load(f"{out}/work/sheets.npy"))
+    assert go_on() == 0 and table(new) == table(out)
+    changed(f"{new}/work/turns.npz", **{f"turn_{k}": lambda v: v + 1 for k in range(3)})
+    assert go_on() == 3 and [r["turn"] for r in table(new)] == [r["turn"] + 1 for r in table(out)]
+
+
 def test_the_way_the_papyrus_winds_is_seen_on_the_sheets(counted):
     winds, _, out = counted
     with open(f"{out}/roll.json") as f:

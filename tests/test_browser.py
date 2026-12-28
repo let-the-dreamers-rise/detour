@@ -137,9 +137,10 @@ def test_what_the_page_says_and_where_it_opens(roll):
     assert strip["pages"][strip["opens"]][0] == 3 and strip["scan"] == "https://bucket.s3.amazonaws.com/PHerc0001/volumes/scan.zarr"
     assert b"(Two) Tj" in (folder / "book" / "book.pdf").read_bytes()
     assert "<title>PHerc. 0001, unrolled</title>" in page
-    # it works without a server and asks nobody for anything
-    assert re.findall(r'(?:src|href)="(?!data:)([^"]*)"', page) == ["browser/strip.js"] and not re.search(r"url\(|@import|fetch\(|XMLHttp|import\(", page)
-    assert set(re.findall(r"https?://[\w.-]+", page)) == {"http://www.w3.org", "https://neuroglancer-demo.appspot.com"}  # the name of a file format, and where a reader can go
+    # it works without a server and asks nobody for anything: its links are the name of a file format and where a reader can go
+    home = "https://github.com/let-the-dreamers-rise/detour"
+    assert re.findall(r'(?:src|href)="(?!data:)([^"]*)"', page) == [home, "browser/strip.js"] and not re.search(r"url\(|@import|fetch\(|XMLHttp|import\(", page)
+    assert set(re.findall(r"https?://[\w.-]+", page)) == {"http://www.w3.org", "https://neuroglancer-demo.appspot.com", "https://github.com"}
     # every element that its script asks for is there
     assert set(re.findall(r'\$\("([\w-]+)"\)', page)) <= set(re.findall(r' id="([\w-]+)"', page))
     if node := shutil.which("node"):

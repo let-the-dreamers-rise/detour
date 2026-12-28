@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+import zlib
 
 import numpy as np
 
@@ -323,12 +324,19 @@ class Count:
     def sheets(self, turns: dict) -> np.ndarray:
         """Radius of every turn at every row and ray in steps of 1 / `FINE` of a unit, 0 where nothing is kept; stays on disk.
 
-        A point that was filled in rather than seen has `FILLED` added to it.
+        A point that was filled in rather than seen has `FILLED` added to it. A run that was stopped goes on after the last slab that
+        was laid out, as long as the turns are the same.
         """
         first = np.r_[0, np.cumsum([len(z) for z in self.heights])]
         shape = (1 + max(int(v.max()) for v in turns.values()), int(first[-1]), RAYS)
-        out = np.lib.format.open_memmap(self.work.path("sheets.npy"), "w+", np.uint16, shape)
-        for k in self.full:
+        path, of, done = self.work.path("sheets.npy"), zlib.crc32(np.concatenate([turns[f"turn_{k}"] for k in self.full])), 0
+        if os.path.exists(path):
+            laid = self.work.get("laid", lambda: {"of": of, "steps": 0})
+            done = int(laid["steps"]) if laid["of"] == of else 0
+        self.work.put("laid", of=of, steps=done)
+        out = np.lib.format.open_memmap(path, "r+" if done else "w+", np.uint16, shape)
+
+        def lay_out(k):
             ring, turn = self.slab(k).ring, turns[f"turn_{k}"].astype(np.int32)
             turn = np.where(ring.patch >= 0, turn[ring.patch], -1)
             sheet, seen = clean_sheets(ring.lines, turn, expected(ring.lines, self.rays), shape[0], self.seam)
@@ -336,12 +344,19 @@ class Count:
             part[:] = np.where(kept, np.round(sheet * FINE), 0)
             part[kept & ~seen] += FILLED
             self.say(f"slab {k + 1}: sheets laid out")
-        for row in first[1:-1]:
+
+        def cut_border(row):
             near = slice(max(row - 8, 0), row + 8)
             part = as_radius(out[:, near])
             lines, turn = sheet_lines(part, np.concatenate(self.heights)[near])
             cut_jumps(part, Course.of(lines, turn, expected(lines, self.rays), shape[0], self.seam), self.seam)
             out[:, near] = np.where(np.isfinite(part), out[:, near], 0)
+
+        steps = [(lay_out, k) for k in self.full] + [(cut_border, row) for row in first[1:-1]]
+        for n, (step, at) in enumerate(steps[done:], done + 1):
+            step(at)
+            out.flush()
+            self.work.put("laid", of=of, steps=n)
         return out
 
 
