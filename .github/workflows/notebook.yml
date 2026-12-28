@@ -1,0 +1,42 @@
+# Runs docs/try_it.ipynb from the first cell to the last on a clean machine, as Colab does.
+name: Notebook
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [docs/try_it.ipynb, .github/workflows/notebook.yml]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install nbclient nbformat ipykernel pandas
+      - name: Every cell
+        run: |
+          mkdir run && cd run && python - <<'PY'
+          import time
+
+          import nbformat
+          from nbclient import NotebookClient
+
+          notebook = nbformat.read("../docs/try_it.ipynb", 4)
+          client = NotebookClient(notebook, timeout=5400, kernel_name="python3")
+          with client.setup_kernel():
+              for number, cell in enumerate(notebook.cells):
+                  if cell.cell_type != "code":
+                      continue
+                  begun = time.time()
+                  client.execute_cell(cell, number)
+                  print(f"\n[{time.time() - begun:.0f} s] {cell.source}")
+                  for output in cell.outputs:
+                      print(output.get("text", "")[-3000:], *(f"{kind}: {len(held)}" for kind, held in output.get("data", {}).items()))
+                  # a command that fails in a line with ! stops nothing by itself
+                  assert not any("Traceback" in output.get("text", "") for output in cell.outputs)
+          PY

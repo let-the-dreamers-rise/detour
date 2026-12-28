@@ -28,7 +28,9 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 
 ## Try it
 
-Clone this repository, and in its folder run:
+**In your browser, with nothing to install:** [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/let-the-dreamers-rise/detour/blob/main/docs/try_it.ipynb) [The notebook](docs/try_it.ipynb) numbers 10 mm of PHerc. 0139, finds two lines of letters there that no published layer has, and then takes the name of any other scroll. You can also just read it: it shows what every step gives.
+
+**On your computer:** clone this repository, and in its folder run:
 
 ```bash
 pip install ".[read]"
