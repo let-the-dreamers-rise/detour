@@ -136,6 +136,22 @@ def test_workers_do_not_change_the_lines(roll_map, lines):
     assert np.array_equal(again.count, lines.count) and np.array_equal(again.radius, lines.radius)
 
 
+def test_a_roll_too_wide_for_the_memory_is_read_sector_by_sector(roll_map, lines, monkeypatch):
+    """Then only what lies on the borders of the sectors is downloaded again, and not the whole roll for every few heights."""
+    calls, folder = [], roll_map.path
+
+    def urlopen(url, timeout):
+        calls.append(url)
+        return open(url.replace("https://store", folder), "rb")
+
+    monkeypatch.setattr("detour.volume.urllib.request.urlopen", urlopen)
+    room = sum(os.path.getsize(f"{folder}/0/{name}") for name in os.listdir(f"{folder}/0")) // 3
+    far = find_lines(View(Prediction("https://store", keep=room), 0), STRAIGHT, HEIGHTS, r0=72, r1=160, workers=1)
+    parts = [url for url in calls if not url.endswith(".zarray")]
+    assert len(parts) < 2 * len(set(parts))
+    assert np.array_equal(far.count, lines.count) and np.array_equal(far.radius, lines.radius)
+
+
 def solve(ring, seam=-1):
     """Turns of all patches: following lines are one turn apart unless that breaks links."""
     p, q = ring.order()

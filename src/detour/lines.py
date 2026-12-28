@@ -88,7 +88,7 @@ def find_lines(view, rays: Rays, heights, r0: float = START - 4, r1: float | Non
     """
     heights = np.asarray(heights, float)
     rows, high, wide = len(heights), 12, 180
-    blocks = [(a, b) for a in range(0, rows, high) for b in range(0, RAYS, wide)]  # in this order the chunks of one height stay in memory
+    blocks = [(a, b) for b in range(0, RAYS, wide) for a in range(0, rows, high)]  # sector by sector, since a whole round of a wide roll does not fit into memory
     r1 = rays.length - step if r1 is None else min(r1, rays.length - step)
     chunk, steps = np.array(view.chunks), int((r1 - r0) / step) + 1
     knots = slice(int(r0 / KNOT), int(np.ceil(r1 / KNOT)) + 1)
