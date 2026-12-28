@@ -31,6 +31,17 @@ def read(folder: str, name: str) -> bytes:
     return raw
 
 
+def surfaces(path: str) -> list[str]:
+    """The tifxyz folders that a path stands for: itself, those that lie in it, or those that fit its wildcards, which not every shell fills in."""
+    if web_address(path) or os.path.exists(os.path.join(path, "x.tif")):
+        return [path]
+    pattern = os.path.join(glob.escape(path), "*") if os.path.isdir(path) else path
+    found = [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(pattern, "x.tif")))]
+    if not found:
+        raise ValueError(f"{path} holds no tifxyz surface.")
+    return found
+
+
 def scan_of(folder: str, meta: dict) -> str | None:
     """The id of the scan in whose voxels a surface lies, as its meta.json or else its published name, …-on-<id>-…, gives it."""
     named = re.search(r"-on-(\d{14})-", os.path.basename(folder.rstrip("/")))

@@ -7,7 +7,6 @@ it changes by whole turns the two have parted: the piece has slid onto another s
 
 import argparse
 import csv
-import glob
 import json
 import os
 import sys
@@ -21,10 +20,9 @@ from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 from .axis import load_axis
 from .catalog import published
 from .missing import missing_in_words, write_missing
-from .numbered import Turns, common_turn, from_axis, read, scan_of, surface
+from .numbered import Turns, common_turn, from_axis, read, scan_of, surface, surfaces
 from .spiral import fitted_turn, write_numbers
 from .tifxyz import surface_area
-from .volume import web_address
 
 APART = 250.0  # micrometres from one point of a piece that is looked up to the next
 MARGIN = 1000.0  # micrometres above and below the pieces in which the turns are read
@@ -66,17 +64,6 @@ def gone_round(points, angle) -> np.ndarray:
     for k, last, step in zip(order[1:].tolist(), before.tolist(), ((angle[order[1:]] - angle[before] + 0.5) % 1 - 0.5).tolist()):
         way[k] = way[last] + step
     return np.where(seen, np.reshape(way, seen.shape), np.nan)
-
-
-def surfaces(path: str) -> list[str]:
-    """The tifxyz folders that a path stands for: itself, those that lie in it, or those that fit its wildcards, which not every shell fills in."""
-    if web_address(path) or os.path.exists(os.path.join(path, "x.tif")):
-        return [path]
-    pattern = os.path.join(glob.escape(path), "*") if os.path.isdir(path) else path
-    found = [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(pattern, "x.tif")))]
-    if not found:
-        raise ValueError(f"{path} holds no tifxyz surface.")
-    return found
 
 
 def about_piece(path: str, volume: str) -> tuple[str, float]:

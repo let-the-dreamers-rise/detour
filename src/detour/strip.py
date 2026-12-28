@@ -18,8 +18,9 @@ from numba import njit, prange
 from scipy import ndimage as ndi
 
 from .layers import read_surface
-from .numbered import Surfaces, Turns, read, surface
-from .where import APART, about_piece, surfaces
+from .numbered import Surfaces, Turns, read, surface, surfaces
+from .tifxyz import surface_name
+from .where import APART, about_piece
 
 EVERY = 2  # rows and columns of the turns of which one is used to see where on them a surface lies
 FINE = 4  # pixels from one point of a turn to the next, about 19 µm each
@@ -60,7 +61,7 @@ def own_readings(folder: str, pictures: str) -> list[Reading]:
     """The surfaces in a folder of which `detour-read` has written a picture."""
     found = []
     for path in surfaces(folder):
-        picture = os.path.join(pictures, f"{os.path.basename(os.path.normpath(path))}.tif")
+        picture = os.path.join(pictures, f"{surface_name(path)}.tif")
         if os.path.exists(picture):
             found.append(Reading(path, picture, False))
     if not found:

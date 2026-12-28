@@ -20,10 +20,10 @@ from numba import config, njit, prange, set_num_threads
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from .catalog import scan_address
-from .numbered import read, scan_of
+from .numbered import read, scan_of, surfaces
 from .slabs import voxel_size
+from .tifxyz import surface_name
 from .volume import Prediction
-from .where import surfaces
 
 LAYERS = 21  # the public ink models for 9 µm scans read 17 layers and were taught on the middle of 21
 UM = 9.6  # and on this many micrometres per pixel
@@ -140,7 +140,7 @@ class Stack:
     """The layers of one surface as an OME-Zarr that is filled part by part."""
 
     def __init__(self, folder: str, surface: str, level: int, um: float, layers: int, heights=None):
-        self.folder, self.name, self.layers = folder, os.path.basename(os.path.normpath(surface)), layers
+        self.folder, self.name, self.layers = folder, surface_name(surface), layers
         self.flat = Flat(surface, level, heights)
         self.shape = self.flat.shape
         self.offsets = np.arange(layers) - (layers - 1) / 2
@@ -227,7 +227,7 @@ def common_scan(surfaces: list[str]) -> str:
 def prepared(args) -> tuple[dict[str, str], Prediction, int, float, tuple[float, float] | None]:
     """Checks those options: the surfaces by name, the scan, its level that fits, the micrometres of a pixel there and the wanted heights."""
     paths = [s for path in args.surfaces for s in surfaces(path)]
-    named = {os.path.basename(os.path.normpath(s)): s for s in paths}
+    named = {surface_name(s): s for s in paths}
     if len(named) < len(paths):
         raise ValueError("Two of the surfaces have the same name. Give them different output folders.")
     if args.workers < 1:

@@ -51,10 +51,15 @@ def write_flat(sheet, folder: str, scan, level: int):
     tifffile.imwrite(os.path.join(folder, "flat.tif"), image, compression="zlib")
 
 
+def surface_name(folder: str) -> str:
+    """The name of a surface: that of its folder, less a .tifxyz at its end."""
+    return os.path.basename(os.path.normpath(folder)).removesuffix(".tifxyz")
+
+
 def identity(folder: str, points: np.ndarray) -> dict:
     """Name and id of a sheet. VC3D's importer refuses an id that is not a real UUID; this one follows the points."""
     digest = hashlib.sha256(np.ascontiguousarray(points).tobytes()).hexdigest()
-    return {"uuid": str(uuid.uuid5(uuid.NAMESPACE_OID, digest)), "name": os.path.basename(os.path.normpath(folder))}
+    return {"uuid": str(uuid.uuid5(uuid.NAMESPACE_OID, digest)), "name": surface_name(folder)}
 
 
 def frame(prediction: str, coords: float) -> dict:

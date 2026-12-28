@@ -24,7 +24,7 @@ from scipy.ndimage import uniform_filter
 
 from .ink import LAYERS, MODELS, SIDE, Model, weights_file
 from .layers import Flat, between, prepared, scan_options
-from .tifxyz import surface_area
+from .tifxyz import surface_area, surface_name
 from .volume import Prediction
 
 MODEL = "argus-v3"
@@ -73,7 +73,7 @@ class Page:
     """The writing on one surface: a picture that grows from top to bottom while windows of its layers are read."""
 
     def __init__(self, surface: str, out: str, level: int, heights: tuple[float, float] | None, settings: dict):
-        self.name, self.flat, self.reverse = os.path.basename(os.path.normpath(surface)), Flat(surface, level, heights), settings["reverse"]
+        self.name, self.flat, self.reverse = surface_name(surface), Flat(surface, level, heights), settings["reverse"]
         self.path, self.work = os.path.join(out, self.name), os.path.join(out, "work", self.name)
         self.size = tuple(max(n, SIDE) for n in self.flat.shape)
         self.tops, lefts = (places(n, settings["step"]) for n in self.size)

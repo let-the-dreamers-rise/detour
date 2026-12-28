@@ -10,7 +10,9 @@ from small_roll import CORE, PITCH, axis_at
 from test_known_turns import papyrus
 
 from detour import where
+from detour.axis import load_axis
 from detour.missing import BESIDE, CLOSE, EVERY, GAPS, OVERLAP, missing_in_words, spans
+from detour.numbered import Turns, surface
 from detour.tifxyz import write_surface
 
 SCAN, UM = "20260102150214", 100.0  # a voxel is a tenth of a millimetre, and the turns are nine of them apart
@@ -82,20 +84,22 @@ def test_the_papyrus_between_two_pieces(roll, capsys):
 def test_its_surface_is_cut_from_the_turn_and_reaches_onto_the_pieces(roll):
     folder, cut = roll
     row = ask(folder, cut("a", 3, 4.4), cut("b", 4.7, 7))[4]
-    (whole, _), (part, marks) = (
-        (np.stack([tifffile.imread(f"{path}/{k}.tif") for k in "xyz"], -1), tifffile.imread(f"{path}/filled.tif"))
-        for path in (folder / "roll" / "turns" / "t044", row["surface"])
-    )
-    assert len(part) == len(whole) and (part > 0).all()
-    column = [np.flatnonzero((whole[0] == part[0, end]).all(1))[0] for end in (0, -1)]
-    np.testing.assert_array_equal(part, whole[:, column[0] : column[1] + 1])
-    wide = whole.shape[1] * (row["to_turn"] - row["from_turn"]) * STEP * UM
-    assert part.shape[1] * STEP * UM - wide == pytest.approx(2 * OVERLAP, abs=2 * EVERY * STEP * UM)
-    assert (marks[:20] == 255).all() and not marks[20:].any()
+    turns = Turns(str(folder / "roll" / "turns"), load_axis(str(folder / "roll" / "umbilicus.json")), 1.0, (0, np.inf))
+    part, marks = surface(row["surface"]), tifffile.imread(f"{row['surface']}/filled.tif")
+    seen = np.isfinite(part[..., 0])
+    _, place, off, turn = turns.look_up(part[seen], 1.0)
+    assert off.max() < 0.01 and (turn == 4 + FIRST).all()
+    beside = OVERLAP / UM / (STEP * tifffile.imread(folder / "roll" / "turns" / "t044" / "x.tif").shape[1])  # as a share of the turn
+    assert [place.min(), place.max()] == pytest.approx([row["from_turn"] - beside, row["to_turn"] + beside], abs=0.01)
+    z = part[..., 2]
+    assert [z[seen].min(), z[seen].max()] == pytest.approx([HEIGHTS[0], HEIGHTS[-1]], abs=STEP)
+    clear = seen & (abs(z - HEIGHTS[20]) > STEP)
+    np.testing.assert_array_equal(marks[clear] == 255, z[clear] < HEIGHTS[20])
     with open(f"{row['surface']}/meta.json") as f:
         meta = json.load(f)
     assert meta["coordinates"] == {"volume_uuid": SCAN, "scale_factor": 1.0} and meta["turn"] == 4 + FIRST and meta["scale"] == [1 / STEP] * 2
-    assert meta["missing_cm2"] == pytest.approx(row["missing_cm2"], abs=1e-3) and meta["area_cm2"] > meta["missing_cm2"]
+    assert meta["missing_cm2"] == pytest.approx(row["missing_cm2"], abs=1e-3) and meta["true_to_size"] > 0.99
+    assert meta["area_cm2"] == pytest.approx((place.max() - place.min()) * row["area_cm2"], rel=0.02)
 
 
 def test_with_the_missing_part_nothing_is_missing(roll, capsys):

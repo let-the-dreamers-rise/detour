@@ -1,7 +1,7 @@
 """The papyrus of a numbered scroll that lies on none of the pieces that were traced so far, cut out of its turns as surfaces.
 
 A piece covers the turn that it really lies on, also where it has slid there from another, and only what no piece covers is missing.
-The surfaces are as `detour-roll` writes them, so `detour-layers` and the ink models take them as they are.
+The surfaces are laid flat, so `detour-read` and the ink models see what is written on them in its own shape and size.
 """
 
 import csv
@@ -14,6 +14,7 @@ import tifffile
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
+from .flat import laid_flat
 from .numbered import surface
 from .tifxyz import surface_area, write_surface
 
@@ -55,23 +56,25 @@ def not_covered(points, step: float, traced) -> tuple[np.ndarray, np.ndarray]:
 
 
 def write_part(points, filled, part, step: float, meta: dict, folder: str, um: float, **more) -> None:
-    """Writes the `part` of a turn, a mask of every `EVERY`-th row and column, and a strip of the turn all round it."""
+    """Writes the `part` of a turn, a mask of every `EVERY`-th row and column, and a strip of the turn all round it, laid flat."""
     kept = within(part, OVERLAP, step * EVERY)
     row, column = (np.minimum((np.arange(n) + EVERY // 2) // EVERY, m - 1) for n, m in zip(points.shape, part.shape))
     points = np.where(kept[np.ix_(row, column)][..., None], points, np.nan)
     crop = tuple(np.s_[at.min() : at.max() + 1] for at in np.nonzero(np.isfinite(points[..., 0])))
+    points, filled, net = laid_flat(points[crop], None if filled is None else filled[crop], step / um)
     write_surface(
-        points[crop],
+        points,
         folder,
         step / um,
         "detour-where",
         meta["target_volume"],
         1.0,
         um,
-        surface_area(points[crop], 2),
+        surface_area(points, 2),
         packed="zlib",
-        filled=None if filled is None else filled[crop],
+        filled=filled,
         turn=meta["turn"],
+        true_to_size=round(net.true(), 4),
         **{k: meta[k] for k in ("coordinates",) if k in meta},  # the same scan and scale as the whole turn
         **more,
     )

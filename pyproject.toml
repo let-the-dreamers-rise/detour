@@ -23,6 +23,7 @@ detour-axis = "detour.umbilicus:main"
 detour-layers = "detour.layers:main"
 detour-read = "detour.read:main"
 detour-where = "detour.where:main"
+detour-flat = "detour.flat:main"
 detour-book = "detour.book:main"
 
 [tool.setuptools.packages.find]
