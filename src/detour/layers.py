@@ -6,10 +6,12 @@ scan beside the surface are read, and a run that was stopped goes on where it wa
 """
 
 import argparse
+import io
 import json
 import os
 import sys
 import time
+from functools import cached_property
 
 import numcodecs
 import numpy as np
@@ -17,8 +19,10 @@ import tifffile
 from numba import config, njit, prange, set_num_threads
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
+from .numbered import read
 from .slabs import voxel_size
 from .volume import Prediction
+from .where import surfaces
 
 LAYERS = 21  # the public ink models for 9 µm scans read 17 layers and were taught on the middle of 21
 UM = 9.6  # and on this many micrometres per pixel
@@ -29,10 +33,9 @@ SEARCH = 8  # pixels between the places around which parts of the scan are fetch
 
 
 def read_surface(folder: str) -> tuple[np.ndarray, float]:
-    """Points of a tifxyz folder in voxels of its scan (rows x columns x xyz, NaN where there is none) and their distance."""
-    with open(os.path.join(folder, "meta.json")) as f:
-        meta = json.load(f)
-    points = np.stack([tifffile.imread(os.path.join(folder, f"{k}.tif")) for k in "xyz"], -1).astype(np.float32)
+    """Points of a tifxyz folder, here or on the web, in voxels of its scan (rows x columns x xyz, NaN where there is none) and their distance."""
+    meta = json.loads(read(folder, "meta.json"))
+    points = np.stack([tifffile.imread(io.BytesIO(read(folder, f"{k}.tif"))) for k in "xyz"], -1).astype(np.float32)
     if min(points.shape[:2]) < 2:
         raise ValueError(f"{folder} holds no surface.")
     points[(points[..., 0] <= 0) | (points[..., 2] < 0)] = np.nan
@@ -60,7 +63,7 @@ def between(nodes: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray
     return out
 
 
-@njit(parallel=True, cache=True)
+@njit(parallel=True, cache=True, nogil=True)
 def look_up(block, low, points, normal, offsets, out):
     """Brightness of `block`, whose first voxel is `low` (x y z), at points moved by each offset along their normals."""
     depth, height, width = block.shape
@@ -94,21 +97,51 @@ def parts_beside(size, points: np.ndarray, normal: np.ndarray, offsets: np.ndarr
     return found
 
 
+class Flat:
+    """A surface on the pixels of one level of its scan, from which any part of its layers can be read."""
+
+    def __init__(self, folder: str, level: int, heights: tuple[float, float] | None = None):
+        points, spacing = read_surface(folder)
+        if heights is not None:
+            rows = np.flatnonzero(((points[..., 2] >= heights[0]) & (points[..., 2] <= heights[1])).any(1))
+            if len(rows) < 2:
+                raise ValueError(f"{folder} has nothing between the heights {heights[0]:.0f} and {heights[1]:.0f}.")
+            points = points[rows[0] : rows[-1] + 1]
+        size = 2**level
+        self.level, self.points = level, (points - (size - 1) / 2) / size
+        self.step = size / spacing  # nodes for every pixel
+        self.shape = tuple(int((n - 1) / self.step) + 1 for n in points.shape[:2])
+
+    @cached_property
+    def normal(self) -> np.ndarray:
+        return normals(self.points)
+
+    def layers(self, scan: Prediction, rows: np.ndarray, cols: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+        """Brightness at pixels of the given rows and columns, in layers that lie at each offset along the normals; 0 where there is no surface."""
+        at = rows * self.step, cols * self.step
+        points, normal = between(self.points, *at), between(self.normal, *at)
+        out, seen = np.zeros((len(offsets), len(rows), len(cols)), np.uint8), np.isfinite(points[..., 0])
+        if not seen.any():
+            return out
+        few = np.zeros_like(seen)
+        few[:: SEARCH // 2, :: SEARCH // 2] = few[-1] = few[:, -1] = True
+        few = few & seen if (few & seen).any() else seen
+        along = np.unique(np.append(np.arange(offsets[0], offsets[-1], SEARCH), offsets[-1]))
+        chunks = parts_beside(scan.meta(self.level)["chunks"], points[few], normal[few], along)
+        reach = np.abs(offsets).max() + 2
+        low, high = np.floor(points[seen].min(0) - reach).astype(int), np.ceil(points[seen].max(0) + reach).astype(int)
+        block = scan.read(self.level, tuple((int(low[k]), int(high[k]) + 1) for k in (2, 1, 0)), chunks)
+        look_up(block, low.astype(np.float32), points, normal, offsets.astype(np.float32), out)
+        return out
+
+
 class Stack:
     """The layers of one surface as an OME-Zarr that is filled part by part."""
 
     def __init__(self, folder: str, surface: str, level: int, um: float, layers: int, heights=None):
         self.folder, self.name, self.layers = folder, os.path.basename(os.path.normpath(surface)), layers
-        points, spacing = read_surface(surface)
-        if heights is not None:
-            rows = np.flatnonzero(((points[..., 2] >= heights[0]) & (points[..., 2] <= heights[1])).any(1))
-            if len(rows) < 2:
-                raise ValueError(f"{surface} has nothing between the heights {heights[0]:.0f} and {heights[1]:.0f}.")
-            points = points[rows[0] : rows[-1] + 1]
-        size = 2**level
-        self.points, self.normal = (points - (size - 1) / 2) / size, normals(points)
-        self.step = size / spacing  # nodes for every pixel
-        self.shape = tuple(int((n - 1) / self.step) + 1 for n in points.shape[:2])
+        self.flat = Flat(surface, level, heights)
+        self.shape = self.flat.shape
         self.offsets = np.arange(layers) - (layers - 1) / 2
         self.codec = numcodecs.Blosc("zstd", 3, numcodecs.Blosc.SHUFFLE)
         os.makedirs(os.path.join(folder, "0"), exist_ok=True)
@@ -136,26 +169,15 @@ class Stack:
     def chunk(self, row: int, col: int) -> str:
         return os.path.join(self.folder, "0", "0", str(row), str(col))
 
-    def fill(self, scan: Prediction, level: int, row: int, first: int) -> bool:
+    def fill(self, scan: Prediction, row: int, first: int) -> bool:
         """Reads one part from the scan and writes its chunks; False where they were there already."""
         cols = [c for c in range(first, first + TILE) if c * CHUNK < self.shape[1]]
         if all(os.path.exists(self.chunk(row, c)) for c in cols):
             return False
-        i = np.arange(row * CHUNK, min((row + 1) * CHUNK, self.shape[0])) * self.step
-        j = np.arange(first * CHUNK, min((first + TILE) * CHUNK, self.shape[1])) * self.step
-        points, normal = between(self.points, i, j), between(self.normal, i, j)
+        i = np.arange(row * CHUNK, min((row + 1) * CHUNK, self.shape[0]))
+        j = np.arange(first * CHUNK, min((first + TILE) * CHUNK, self.shape[1]))
         out = np.zeros((self.layers, CHUNK, TILE * CHUNK), np.uint8)
-        seen = np.isfinite(points[..., 0])
-        if seen.any():
-            few = np.zeros_like(seen)
-            few[:: SEARCH // 2, :: SEARCH // 2] = few[-1] = few[:, -1] = True
-            few = few & seen if (few & seen).any() else seen
-            along = np.unique(np.append(np.arange(self.offsets[0], self.offsets[-1], SEARCH), self.offsets[-1]))
-            chunks = parts_beside(scan.meta(level)["chunks"], points[few], normal[few], along)
-            reach = self.offsets[-1] + 2
-            low, high = np.floor(points[seen].min(0) - reach).astype(int), np.ceil(points[seen].max(0) + reach).astype(int)
-            block = scan.read(level, tuple((int(low[k]), int(high[k]) + 1) for k in (2, 1, 0)), chunks)
-            look_up(block, low.astype(np.float32), points, normal, self.offsets.astype(np.float32), out[:, : len(i), : len(j)])
+        out[:, : len(i), : len(j)] = self.flat.layers(scan, i, j, self.offsets)
         for c in cols:
             path = self.chunk(row, c)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -178,45 +200,58 @@ def nearest_level(scan: Prediction, voxel_um: float, um: float) -> int:
     return level
 
 
-def run(args) -> list[str]:
-    begin = time.monotonic()
-    names = [os.path.basename(os.path.normpath(s)) for s in args.surfaces]
-    if len(set(names)) < len(names):
+def scan_options(p: argparse.ArgumentParser, out: str):
+    """Adds what every command that lays surfaces flat asks for; `out` says what it writes."""
+    p.add_argument("surfaces", nargs="+", help="tifxyz folders in voxels of the scan, or folders of them such as the turns that detour-roll writes")
+    p.add_argument("--scan", required=True, help="the CT scan that the surfaces belong to: a folder, an https:// address or s3://bucket/key")
+    p.add_argument("-o", "--out", required=True, help=out)
+    p.add_argument("--um", type=float, default=UM, help=f"wanted micrometres per pixel; the nearest level of the scan is taken (default: {UM})")
+    p.add_argument("--z0", type=float, help="lowest height to lay flat, in voxels of the scan (default: all)")
+    p.add_argument("--z1", type=float, help="greatest height")
+    p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
+    p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="threads (default: one for every processor)")
+
+
+def prepared(args) -> tuple[dict[str, str], Prediction, int, float, tuple[float, float] | None]:
+    """Checks those options: the surfaces by name, the scan, its level that fits, the micrometres of a pixel there and the wanted heights."""
+    paths = [s for path in args.surfaces for s in surfaces(path)]
+    named = {os.path.basename(os.path.normpath(s)): s for s in paths}
+    if len(named) < len(paths):
         raise ValueError("Two of the surfaces have the same name. Give them different output folders.")
-    if args.layers < 1 or args.workers < 1:
-        raise ValueError("--layers and --workers must be at least 1.")
+    if args.workers < 1:
+        raise ValueError("--workers must be at least 1.")
     set_num_threads(min(args.workers, config.NUMBA_NUM_THREADS))
     voxel = args.voxel_um or voxel_size(args.scan)
     if not voxel or voxel <= 0:
         raise ValueError("The scan's name does not say how large its voxels are. Give their size with --voxel-um.")
     scan = Prediction(args.scan)
     level = nearest_level(scan, voxel, args.um)
-    um = voxel * 2**level
     if np.dtype(scan.meta(level)["dtype"]) != np.uint8:
         raise ValueError(f"The scan holds {np.dtype(scan.meta(level)['dtype'])} values. The ink models take 8 bits, so give the 8-bit scan.")
     heights = None if args.z0 is None and args.z1 is None else (args.z0 or 0, np.inf if args.z1 is None else args.z1)
-    stacks = [Stack(os.path.join(args.out, f"{n}.zarr"), s, level, um, args.layers, heights) for n, s in zip(names, args.surfaces)]
+    return named, scan, level, voxel * 2**level, heights
+
+
+def run(args) -> list[str]:
+    begin = time.monotonic()
+    if args.layers < 1:
+        raise ValueError("--layers must be at least 1.")
+    named, scan, level, um, heights = prepared(args)
+    stacks = [Stack(os.path.join(args.out, f"{name}.zarr"), s, level, um, args.layers, heights) for name, s in named.items()]
     rows = max(-(-s.shape[0] // CHUNK) for s in stacks)
     for row in range(rows):
         # neighbouring turns pass through the same parts of the scan, so all of them are read side by side
         jobs = sorted((first / s.shape[1], k, first) for k, s in enumerate(stacks) for first in s.tiles(row))
         for _, k, first in jobs:
-            stacks[k].fill(scan, level, row, first)
+            stacks[k].fill(scan, row, first)
         print(f"{time.monotonic() - begin:6.0f} s  {row + 1} of {rows} rows of parts at {um:.1f} µm", file=sys.stderr, flush=True)
     return [s.folder for s in stacks]
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-layers", description="Lay surfaces flat in the scan, layer by layer, ready for the public ink models.")
-    p.add_argument("surfaces", nargs="+", help="tifxyz folders in voxels of the scan, such as the turns that detour-roll writes")
-    p.add_argument("--scan", required=True, help="the CT scan that the surfaces belong to: a folder, an https:// address or s3://bucket/key")
-    p.add_argument("-o", "--out", required=True, help="folder for the stacks, one <name>.zarr for every surface")
+    scan_options(p, "folder for the stacks, one <name>.zarr for every surface")
     p.add_argument("--layers", type=int, default=LAYERS, help=f"number of layers (default: {LAYERS})")
-    p.add_argument("--um", type=float, default=UM, help=f"wanted micrometres per pixel; the nearest level of the scan is taken (default: {UM})")
-    p.add_argument("--z0", type=float, help="lowest height to lay flat, in voxels of the scan (default: all)")
-    p.add_argument("--z1", type=float, help="greatest height")
-    p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
-    p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="threads (default: one for every processor)")
     args = p.parse_args(argv)
     try:
         folders = run(args)

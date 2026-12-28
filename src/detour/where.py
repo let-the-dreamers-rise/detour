@@ -70,10 +70,11 @@ def gone_round(points, angle) -> np.ndarray:
 
 
 def surfaces(path: str) -> list[str]:
-    """The tifxyz folders that a path stands for: itself, or those that lie in it."""
+    """The tifxyz folders that a path stands for: itself, those that lie in it, or those that fit its wildcards, which not every shell fills in."""
     if web_address(path) or os.path.exists(os.path.join(path, "x.tif")):
         return [path]
-    found = [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(glob.escape(path), "*", "x.tif")))]
+    pattern = os.path.join(glob.escape(path), "*") if os.path.isdir(path) else path
+    found = [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(pattern, "x.tif")))]
     if not found:
         raise ValueError(f"{path} holds no tifxyz surface.")
     return found
