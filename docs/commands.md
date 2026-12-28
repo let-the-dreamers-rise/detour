@@ -6,7 +6,7 @@
 detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip
 ```
 
-This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was, also in the middle of the longest step, the count of all heights together, which says every five minutes how far it is.
+This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was, also in the middle of its longest steps, the counts, which say every five minutes how far they are.
 
 DETOUR works from two files, the CT scan of a scroll and the surface prediction made from it, and looks them up in the scroll team's catalog. That has both for 36 scrolls, and a name it does not know is answered with the whole list. Where a scroll has several, DETOUR takes a `recto-2um` prediction if there is one, and otherwise the one from the finest scan. It says at the start which files it took. For any others give their paths or web addresses, `detour-roll PREDICTION --scan SCAN -o strip`.
 
@@ -14,11 +14,19 @@ DETOUR works from two files, the CT scan of a scroll and the surface prediction 
 |---|---|
 | `turns/t000`, `t001`, … | one surface for every turn, from the inside out (tifxyz, opens in VC3D). `filled.tif` marks the points where the prediction shows nothing and DETOUR filled a hole |
 | `strip/` | the whole scroll as one surface, outermost turn on the left |
+| `cuts/` | a picture for every 19 mm of the height, a cut through the roll on the CT scan: every turn in its colour, every tenth with its number, and fainter where a hole was filled. The quickest way to see where the count follows the papyrus and where it doesn't |
 | `turns.csv` | area, filled area, covered share and radius of every turn, and the area whose number other heights confirm |
-| `roll.json` | what was read, the areas, the largest piece without a gap, and how well the count of every slab fits the evidence |
+| `roll.json` | what was read, the areas, the largest piece without a gap, and for every 19 mm of the height how well its count fits the evidence, which turns are its innermost and its outermost, and what share of its points keep their number in the next row. `torn_apart` holds the heights where most don't |
 | `windings/`, `abs_winding.json`, `outer_shell/`, `umbilicus.json`, `spiral-inputs.json`, `spiral-settings.json` | what the [spiral fitter](#start-the-official-spiral-fitter-on-a-new-scroll) asks for |
 
 Turn 0 is the innermost one that was found, so the numbers differ from another count of the same scroll by a constant.
+
+When the count is done, the command says by itself where its numbers don't fit together. It asks two questions that need no answer key:
+
+- **Does the roll begin with the same turn at every height?** A scroll has one inner end, which runs along its whole height. Where the innermost turn has another number, by more than a torn edge would explain, that height was numbered wrong as a whole. The command names it, and says by how much its numbers are probably off.
+- **Does a sheet keep its number on its way up?** The next row of points lies 75 µm higher, and there every sheet is still where it was. In the counts that agree with published surfaces, at least 88% of the points in every row find their own number again right above them. Where fewer than half do, the rows are torn apart, and the command names these heights. A turn may have another number on either side of them.
+
+A mistake that goes through all heights alike breaks neither rule. So if the command says nothing, that is a good sign and no proof.
 
 | Option | What it does |
 |---|---|

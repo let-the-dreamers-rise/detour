@@ -4,8 +4,18 @@ import numpy as np
 import pytest
 from small_roll import CORE, PITCH, TURNS, UM, radius, round_the_core, write_scroll
 
+from detour.axis import Axis
 from detour.lines import RAYS, UNIT, find_lines
-from detour.rays import KNOT, START, UP, Rays, Section, draw_rays, straight_rays
+from detour.rays import (
+    KNOT,
+    SIDE,
+    START,
+    UP,
+    Rays,
+    Section,
+    draw_rays,
+    straight_rays,
+)
 from detour.slabs import open_scroll, reach
 
 HEIGHTS = np.arange(200.0, 500.0, 40.0)
@@ -121,6 +131,28 @@ def test_a_ray_moves_little_from_height_to_height(pressed):
     assert np.diff(rays.heights) == pytest.approx(UP)
     k = slice(int(START / KNOT), int((CORE + PITCH * TURNS) / KNOT))
     assert np.linalg.norm(np.diff(rays.way[:, :, k], axis=0), axis=-1).max() < UP / 8
+
+
+def test_rays_follow_an_axis_that_runs_to_the_side():
+    """More cross-sections are drawn there, and only there."""
+    z = np.array([0.0, 1000, 1100, 1104, 1500, 2000])
+    x, y = np.array([0.0, 100, 1300, 1300, 1300, 1300]), np.array([0.0, 0, 0, 90, 90, 90])
+    axis = Axis(z, x, y, "1,200 units to the side within 100 of height")
+    rays = straight_rays(axis, 0.0, 2000.0, 500.0)
+    heights = rays.heights
+    step, regular = np.diff(heights), UP * np.arange(17)
+    assert set(regular) <= set(heights) and heights[-1] == 2048 and (heights % 8 == 0).all()
+    close, aside = step < UP, np.hypot(*np.diff(axis.at(heights), axis=0).T)
+    assert heights[:-1][close].min() == 896 and heights[1:][close].max() == 1152
+    assert aside.max() <= SIDE and 2 * aside[close].max() > SIDE  # no closer than needed
+    at = np.arange(4.0, 2000, 8)
+    begin = rays.place(at, np.zeros(len(at), int), np.zeros(len(at)))[:, ::-1]
+    assert np.hypot(*(begin - axis.at(at)).T).max() < SIDE / 2
+
+
+def test_no_cross_sections_are_added_where_the_axis_is_steep():
+    axis = Axis(np.array([0.0, 5000]), np.array([0.0, 5000]), np.zeros(2), "as much to the side as upwards")
+    assert (np.diff(straight_rays(axis, 40.0, 4000.0, 300.0).heights) == UP).all()
 
 
 def test_the_rays_show_where_a_sheet_crosses_the_next_one():

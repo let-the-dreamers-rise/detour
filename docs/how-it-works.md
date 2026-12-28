@@ -1,7 +1,7 @@
 # How DETOUR counts the turns
 
-1. **Axis.** Unless an axis is given, DETOUR [finds it](results.md#the-axis-without-hand-marks) as the warmest place of the evenly heated roll.
-2. **Rays that bend.** A crushed roll is not round, and a straight ray from its axis runs along some sheets instead of across them. DETOUR treats the scan as something that conducts heat well along the papyrus and badly from sheet to sheet, keeps the core cold and the outside warm, and sends 1,440 rays from the core outwards so that they cross the lines of equal heat. They meet the sheets squarely, in folds too.
+1. **Axis.** Unless an axis is given, DETOUR [finds it](results.md#the-axis-without-hand-marks) as the warmest place of the evenly heated roll, in one cross-section every 5 mm. Where the core runs more to the side than upwards it looks closer, down to every 0.6 mm.
+2. **Rays that bend.** A crushed roll is not round, and a straight ray from its axis runs along some sheets instead of across them. DETOUR treats the scan as something that conducts heat well along the papyrus and badly from sheet to sheet, keeps the core cold and the outside warm, and sends 1,440 rays from the core outwards so that they cross the lines of equal heat. They meet the sheets squarely, in folds too. They are drawn in a cross-section every 1.2 mm, and closer together where the axis runs fast to the side.
 
    ![A cross-section of PHerc. 0125 with straight rays from its axis, and with DETOUR's rays](rays.jpg)
 
@@ -10,6 +10,7 @@
 5. **Direction.** [Which way the papyrus winds](results.md#which-way-the-papyrus-winds) comes from the team's catalog, and from the sheets that can be followed once round.
 6. **Count.** One exact optimisation gives every patch in the scroll its turn, at all heights together, so that the numbers fit the odds and break the fewest links. No place is numbered before another, so a mistake is not simply handed on from one height to the next. But all heights pull at each other, and [a crushed one can pull a good one off by a turn](results.md#where-it-still-fails).
 7. **Barcode.** Every place along the strip has its own amount of papyrus and its own brightness, and keeps them over the whole height of the scroll. Where one height has lost a turn, its barcode no longer lines up with the others. That goes into the count as a weak hint. After the count it is used once more, as a check: a place is confirmed if other heights show the same papyrus under its number, and as many turns between its neighbours. A run of less than about 20 mm is one slab, which has nothing to be compared with, so there nothing is confirmed.
+8. **Doubts.** At the end DETOUR looks for what the count says against itself: heights at which the roll begins with another turn, and rows of points from one to the next of which most sheets change their number. It [names these heights](commands.md#count-the-turns-of-a-scroll). No answer key is needed for that, so it works on scrolls that nobody has opened.
 
 ## What is new in it
 

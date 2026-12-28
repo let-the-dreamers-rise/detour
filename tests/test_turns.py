@@ -105,6 +105,10 @@ def test_a_stopped_count_goes_on_where_it_was(monkeypatch):
     seen.clear()
     assert cost(number_in_parts(len(t), *w, [t // 20], link, watch=watch)[0], *w) == pytest.approx(best)
     assert all(len(x) == len(t) for x, *_ in seen) and seen  # only the count of all pieces together is told of
+    (x, flow, _), told = seen[len(seen) * 2 // 3], len(seen)
+    seen.clear()
+    assert cost(number_in_parts(len(t), *w, [t // 20], link, watch=watch, begun=(x, flow))[0], *w) == pytest.approx(best)
+    assert len(seen) < told / 2
 
 
 def test_evidence_gathered_in_parts_gives_the_same_numbers():

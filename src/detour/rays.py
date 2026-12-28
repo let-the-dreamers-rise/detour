@@ -16,6 +16,8 @@ from scipy.sparse.linalg import splu
 
 RAYS = 1440  # rays per turn
 UP = 128.0  # height between two cross-sections in which the rays are drawn; between them they are interpolated
+SIDE = 160.0  # as long as the axis runs further to the side than this between two of them, one more is drawn between them,
+ROW = 8.0  # down to this distance in height
 KNOT = 32.0  # and between points this far from each other along a ray
 START = 64.0  # distance along a ray at which it leaves the core
 CORE = 60.0  # radius of the disc round the axis that is kept cold
@@ -173,8 +175,8 @@ class Section:
         conditions: no ray leans over by more than `LEAN`, and none is left far from the next one. They are met by turns with the
         balance of the field (alternating directions, Boyd and others 2011). They hold in the air and in crushed sheet too, or rays
         change places there. In the slit at the core of a flattened roll they can't be met, so cells without sheet count for less
-        and the push of the conditions has a limit: else it grows without end there and bends all rays around. `before` holds this field in the cross-section next to this one, on the same corners, and y and
-        x of the axis there.
+        and the push of the conditions has a limit: else it grows without end there and bends all rays around. `before` holds this
+        field in the cross-section next to this one, on the same corners, y and x of the axis there, and how far away in height it is.
         """
         h, w = self.clear.shape
         cy, cx = self.corner(y, x)
@@ -203,7 +205,7 @@ class Section:
             known = np.isfinite(before[0])
             value = np.where(known, before[0], 0.0) + np.round(angle - self.angle(*before[1]))  # the turn ends elsewhere there
             share = np.bincount(corners.ravel(), np.tile(weight / 4, 4), held.size).reshape(held.shape)
-            pull = np.where(known, HOLD * share * (self.size / UP) ** 2, 0.0)
+            pull = np.where(known, HOLD * share * (self.size / before[2]) ** 2, 0.0)
             under, load = _balance(flow, corners, held, 0.0, pull), load + (pull * value).ravel()
 
         (bx, by), wish, owed = BEND, np.zeros((2, h * w)), np.zeros((2, h * w))  # slopes across the sheets and along them
@@ -478,21 +480,27 @@ class Rays:
 
 def straight_rays(axis, low: float, high: float, length: float) -> Rays:
     """Rays that run straight out from the axis at even angles."""
-    heights = _sections(low, high)
+    heights = _sections(axis, low, high)
     angle, r = np.arange(RAYS) / RAYS * 2 * np.pi, np.arange(0, length + 2 * KNOT, KNOT)
     fan = np.stack([np.sin(angle)[:, None] * r, np.cos(angle)[:, None] * r], -1)
     return Rays(heights, (axis.at(heights)[:, None, None, ::-1] + fan).astype(np.float32))
 
 
-def _sections(low: float, high: float) -> np.ndarray:
-    return low + UP * np.arange(int(np.ceil((high - low) / UP - 1e-6)) + 1)
+def _sections(axis, low: float, high: float) -> np.ndarray:
+    """Heights of the cross-sections between two heights: the faster the axis runs to the side, the closer together."""
+    rows, count = int(UP / ROW), int(np.ceil((high - low) / UP - 1e-6))
+    path = np.hypot(*np.diff(axis.at(low + ROW * np.arange(count * rows + 1)), axis=0).T)
+    at, run = np.arange(0, len(path) + 1, rows), np.r_[0, np.cumsum(path)]
+    while len(far := np.flatnonzero((np.diff(run[at]) > SIDE) & (np.diff(at) > 1))):
+        at = np.sort(np.r_[at, (at[far] + at[far + 1]) // 2])
+    return low + ROW * at
 
 
 def draw_rays(view, axis, low: float, high: float, far: float, workers: int = 2) -> Rays:
     """Rays for all heights between two, drawn in the map seen by `view`, whose papyrus lies within `far` of the axis."""
     while view.size < COARSE and (coarser := view.coarser()):
         view = coarser
-    heights = _sections(low, high)
+    heights = _sections(axis, low, high)
     centre = axis.at(heights)[:, ::-1]
     size, wide = PIXELS * view.size, far * 1.05
     corner = np.floor(((centre.min(0) - wide) / view.size - view.half) / PIXELS - 2).astype(int) * PIXELS
@@ -516,9 +524,10 @@ def draw_rays(view, axis, low: float, high: float, far: float, workers: int = 2)
     def lead(order, before):
         for k in order:
             section, heat, start, _ = done[k]
-            ray = section.round(heat, start, *centre[k], wide, before)
+            near = before and (*before[:2], abs(heights[k] - before[2]))
+            ray = section.round(heat, start, *centre[k], wide, near)
             ways[k], needed[k] = section.rays(ray, heat, start, *centre[k], wide, knots)
-            before = ray, centre[k]
+            before = ray, centre[k], heights[k]
         return before
 
     first = lead([middle], None)

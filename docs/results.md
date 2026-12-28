@@ -129,7 +129,7 @@ From the middle of a roll a straight ray meets as many sheets as the ray that ru
 | the same, worst scroll | 22.5 | 9.5 | 21.0 |
 | distance from the hand-made axis, typical scroll | | 1.3 mm | 1.4 mm |
 
-So DETOUR's axis is about as good as one made by hand, and about as good as that of the official automatic tool. That tool, `vc_gen_umbilicus`, reads the scan's normal grids, which are one more set of files. DETOUR reads only the map that it counts on. The measure takes the inner half of the roll from DETOUR's own heat map, which may favour DETOUR a little.
+So DETOUR's axis is about as good as one made by hand, and about as good as that of the official automatic tool. That tool, `vc_gen_umbilicus`, reads the scan's normal grids, which are one more set of files. DETOUR reads only the map that it counts on. The measure takes the inner half of the roll from DETOUR's own heat map, which may favour DETOUR a little. Files made by hand have slips of their own: in that of PHerc. 0211 two points only 14 slices apart (z 16,052 and 16,066) lie 16 mm away from each other, [and that broke a count](#pherc-0211-nearly-the-whole-scroll).
 
 <details>
 <summary>All 16 scrolls</summary>
@@ -169,17 +169,39 @@ On six scrolls for which the catalog knows the answer enough sheets can be follo
 
 ## Sealed scrolls of the 2027 Grand Prize
 
-All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125 was pressed flat, to about 68 by 36 mm, and both ends are folded over.
+All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll.
+
+### PHerc. 0211, nearly the whole scroll
+
+![A cut through PHerc. 0211, crushed to a wedge: every turn is a line in its own colour, and the lines follow the sheets round every corner. Below, eight cuts through the whole height, coloured like the rings of a tree, ten turns to a colour](sealed_0211.jpg)
+
+*Above: one of the cuts that `detour-roll` draws, half-way up the fourth of eight slabs. Below: one cut through each slab, from the top of the scroll to its bottom, all at one scale.*
+
+We counted PHerc. 0211 from z 1,702 to 18,398, which is 15.6 of the 17 cm of papyrus that the scan holds. The axis file is the scroll team's, and it was made by hand. All other steps ran by themselves, on four CPU cores and without a graphics card. The result is 110 turns in one numbered strip: 8,506 cm² of papyrus, of which 2,733 cm² are holes that DETOUR filled in. The largest piece without a gap is 8,083 cm².
+
+**Nobody can check these numbers yet.** This is what can be said about them:
+
+- **The inner end.** A scroll has one inner end, so the innermost turn must have the same number at every height. At seven of the eight heights in the picture it is number 22 to 24. In the last 2.2 cm, at the bottom of the scroll, it is 14, so the numbers there are about eight too low.
+- **From row to row.** A sheet must keep its number from one row of points to the next, 75 µm away. In a typical row 95% of the points do. At two heights, 11.7 to 11.9 and 14.1 to 14.6 cm below the top of the scroll, fewer than half do. So a turn may have one number above such a place and another one below it.
+- **Why there.** At exactly these two heights the axis file jumps to the side, by 10 and by 17 mm, and the rays on which DETOUR counts jumped with it. At the second one the core of the roll really runs 17 mm to the side within 3 to 4 mm of height. When DETOUR finds the axis by itself it now looks closer at such places. There it stays within 0.3 mm of the core, and the file is up to 11.5 mm away from it.
+- **The barcode** ([step 7](how-it-works.md)) confirms 569 cm², all of it between 4.7 and 8.6 cm below the top.
+- **The one published piece** of this scroll, [more on it below](#pherc-0211-rows-of-strokes-beside-the-first-letters), has 68% of its area on one of DETOUR's sheets. A count of the 3.8 cm round it alone gave the same answer.
+
+`detour-roll` finds the first two by itself and says so when it is done.
+
+### The others, a few millimetres each
+
+PHerc. 0125 was pressed flat, to about 68 by 36 mm, and both ends are folded over.
 
 ![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](sealed.jpg)
 
-*PHerc. 0125 with every turn in its own colour: 85 turns in 18.5 mm of its height, 797 cm² of papyrus, numbered in about 25 minutes on four CPU cores. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet, and [which way this scroll winds](#which-way-the-papyrus-winds) is not known.*
+*PHerc. 0125 with every turn in its own colour: 85 turns in 18.5 mm of its height, 797 cm² of papyrus, numbered in about 25 minutes on four CPU cores, with the scroll team's axis file. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet, and [which way this scroll winds](#which-way-the-papyrus-winds) is not known.*
 
 ![13 mm of a fold of PHerc. 0125: the scan, and the turns](sealed_fold.jpg)
 
 *13 × 13 mm of the right-hand fold. The turns run through it without a break in their order.*
 
-The same for the sealed scrolls, each over about 5 mm in the middle of its height, with nothing but the scan and its surface prediction. PHerc. 0268, which has [two cores side by side](how-it-works.md#limits), is still to come.
+And 12 of the 13, each over about 5 mm in the middle of its height, with nothing but the scan and its surface prediction. PHerc. 0268, which has [two cores side by side](how-it-works.md#limits), is still to come.
 
 | Scroll | Turns | Papyrus | of it filled holes | Largest piece without a gap | Winds |
 |---|---|---|---|---|---|
@@ -230,6 +252,7 @@ We also read 27 turns in the 5 mm below (z 9,941 to 10,445), and there we saw on
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
 - **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights below along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the lower 5.7 cm alone is in step with all 37 layers. So if one end of a scroll is crushed, leave it out with `--z0` and `--z1`.
+- **Where the roll bends like a knee.** The cross-sections of a scan are level. Where the core of a roll runs sideways its sheets lie flat in them, and the count loses its place, as it does [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll).
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other ([step 7](how-it-works.md)). That shows whether they agree. It does not prove that they are right.
 

@@ -1,9 +1,11 @@
 import csv
+import glob
 import json
 import os
 import re
 import shutil
 
+import imagecodecs
 import numpy as np
 import pytest
 import tifffile
@@ -20,6 +22,7 @@ from small_roll import (
 from detour import catalog, roll, sense, slabs, turns
 from detour.axis import load_axis
 from detour.barcode import PLACES, place
+from detour.cut import COLOURS
 from detour.lines import UNIT
 from detour.rays import RAYS
 
@@ -191,6 +194,59 @@ def test_a_mistake_that_all_slabs_share_is_not_confirmed(counted, tmp_path, monk
     assert all(share[k] == 1 for k in [0, 1, *range(7, TURNS)])  # less is recognised close to the mistake
 
 
+def test_a_slab_with_other_numbers_is_named(counted, tmp_path, monkeypatch, capsys):
+    """By its innermost turn, and by its borders, across which no sheet keeps its number. Within it every sheet is followed well."""
+    _, args, out = counted
+    with open(f"{out}/roll.json") as f:
+        found = json.load(f)
+    found, torn = found["slabs"], found["torn_apart"]
+    first = first_turn(out)
+    assert [(s["innermost_turn"], s["outermost_turn"]) for s in found] == [(first, first + TURNS - 1)] * 3
+    assert min(s["keep_their_number"] for s in found) > 0.99 and torn == []
+
+    monkeypatch.setattr(slabs, "ROWS", 64)
+    monkeypatch.setattr(slabs, "PART", 32)
+    shutil.copytree(out, tmp_path / "off")
+    together = roll.Count.together
+
+    def slipped(count):
+        turns = together(count)
+        return turns | {"turn_1": np.where(turns["turn_1"] >= 0, turns["turn_1"] + 6, -1)}
+
+    monkeypatch.setattr(roll.Count, "together", slipped)
+    assert roll.main([*args[: args.index("-o")], "-o", str(tmp_path / "off"), "--workers", "2"]) == 0
+    said = capsys.readouterr().out.strip().splitlines()
+    low, high = found[1]["z"]
+    assert len(said) == 4 and said[1].startswith(f"From z {low:.0f} to {high:.0f} the innermost turn is {first + 6}, at other heights {first}.")
+    assert said[1].endswith("probably numbered 6 too high.")
+    assert said[2].startswith(f"Between z {found[0]['z'][1]:.0f} and {low:.0f} most sheets don't keep their number")
+    assert said[3].startswith(f"Between z {high:.0f} and {found[2]['z'][0]:.0f} most sheets don't keep their number")
+
+
+def test_a_cut_through_every_slab_shows_the_turns_in_their_colours(counted):
+    winds, _, out = counted
+    first, colours = first_turn(out), np.array([list(bytes.fromhex(c)) for c in COLOURS], float)
+
+    def tint(rgb):
+        """What tells one colour from another, whatever their brightness and strength."""
+        rgb = rgb - rgb.mean(-1, keepdims=True)
+        return rgb / np.linalg.norm(rgb, axis=-1, keepdims=True)
+
+    names = sorted(os.listdir(f"{out}/cuts"))
+    assert len(names) == 3
+    for name in names:
+        with open(f"{out}/cuts/{name}", "rb") as f:
+            picture = imagecodecs.jpeg_decode(f.read()).astype(float)
+        assert picture.shape == (2 * SHAPE[1], 2 * SHAPE[2], 3)  # two pixels for every voxel of the scan, which is all shown
+        (cx, cy), angle = axis_at(int(name[1:-4])), np.arange(0.05, 1, 0.05)
+        for k in range(TURNS):
+            r = radius(k, angle, winds) / 2
+            column, row = (np.rint(2 * v + 0.5).astype(int) for v in (cx + r * np.cos(2 * np.pi * angle), cy + r * np.sin(2 * np.pi * angle)))
+            near = np.stack([picture[row + a, column + b] for a in range(-3, 4) for b in range(-3, 4)])  # places x angles x RGB
+            seen = np.take_along_axis(near, near.sum(2).argmax(0)[None, :, None], 0)[0]
+            assert (tint(colours) @ tint(np.median(seen, 0))).argmax() == (first + k) % 10, (name, k)
+
+
 def test_the_strip_reads_from_the_outside_to_the_core(counted):
     """Upright writing: the strip begins with the outermost turn, and height grows downwards, or upwards if the roll lay upside down."""
     winds, _, out = counted
@@ -246,34 +302,41 @@ def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, 
     assert "another heights" in capsys.readouterr().err
 
 
-def test_a_run_stopped_in_the_long_count_goes_on_from_there(counted, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("kept, count, gone", [("begun", "all slabs", ()), ("begun_01", "slab 2", ("alone_01*", "strip*"))])
+def test_a_run_stopped_in_a_long_count_goes_on_from_there(counted, tmp_path, monkeypatch, capsys, kept, count, gone):
     _, args, out = counted
     put, new = roll.Work.put, f"{tmp_path}/out"
 
     def stop(work, name, **arrays):
         put(work, name, **arrays)
-        if name == "begun":
+        if name == kept:
             raise KeyboardInterrupt
 
     def spoil(work):
         """Every tenth patch starts a turn too far out, so that the count of all slabs has something to do."""
         rng = np.random.default_rng(0)
-        for k in range(3):
-            changed(f"{work}/alone_{k:02d}.npz", turn=lambda v: v + (rng.random(len(v)) < 0.1).astype(v.dtype), flow=np.zeros_like)
+        for path in glob.glob(f"{work}/alone_*.npz"):
+            changed(path, turn=lambda v: v + (rng.random(len(v)) < 0.1).astype(v.dtype), flow=np.zeros_like)
+
+    def all_at_once(*wishes, count=slabs.number_in_parts, **options):
+        """A slab's count without the small parts that come first, so that the last step, which is kept, has something to do."""
+        *wishes, _, link = wishes
+        return count(*wishes, [], link, **options)
 
     monkeypatch.setattr(roll, "AGAIN", 0)
+    monkeypatch.setattr(slabs, "number_in_parts", all_at_once)
     monkeypatch.setattr(turns, "_go_on", lambda *v, go_on=turns._go_on: go_on(*v[:-1], 1))  # tells as often as it can
     with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
         patch.setattr(roll.Work, "put", stop)
-        again(counted, tmp_path, monkeypatch, spoil, ("turns*", "sheets*"))
-    assert os.path.exists(f"{new}/work/begun.npz")
+        again(counted, tmp_path, monkeypatch, spoil, ("turns*", "sheets*", *gone))
+    assert os.path.exists(f"{new}/work/{kept}.npz")
     capsys.readouterr()
     assert roll.main([new if v == out else v for v in args]) == 0
     said = capsys.readouterr().err
-    assert "going on where this count was stopped" in said
-    left = [float(v) for v in re.findall(r"all slabs: (.*)% of the disagreement left", said)]
+    assert re.search("going on where (this|its) count was stopped", said)
+    left = [float(v) for v in re.findall(rf"{count}: (.*)% of the disagreement left", said)]
     assert left == sorted(left, reverse=True) and 0 < left[0] < 100
-    assert not os.path.exists(f"{new}/work/begun.npz")
+    assert not glob.glob(f"{new}/work/begun*")
     assert table(new) == table(out)
 
 

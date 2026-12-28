@@ -352,18 +352,23 @@ def _shifts(count, ga, gb, wish, weight):
     return np.array([root(k)[1] for k in range(count)])
 
 
-def number_in_parts(n, a, b, d, up, down, parts, link, threads=4, scale=20.0, watch=None):
+def number_in_parts(n, a, b, d, up, down, parts, link, threads=4, scale=20.0, watch=None, begun=None):
     """The same answer as `Wishes.number`, much sooner for millions of pieces: parts are settled first, then ever larger ones.
 
     `parts` holds the part of every piece, one array for each level, smallest parts first; the last level, all pieces
     together, is added. `link` marks the wishes to go by when finished parts are lined up with each other. What each wish
     carries in the end is returned as well, in steps of 1 / `scale`. `watch` is called during the last level, see `Wishes.number`.
+    A count that was stopped there goes on if it is given the first two of what `watch` was told as `begun`.
     """
     a, b, d, u, v, on = _whole(a, b, d, up, down, scale)
     _inside(n, a, b)
     link = np.asarray(link)[on]
     x, flow, before = np.zeros(n, "i8"), np.zeros(len(a), "i4"), None
-    for part in [np.asarray(p, "i8") for p in parts] + [np.zeros(n, "i8")]:
+    levels = [np.asarray(p, "i8") for p in parts] + [np.zeros(n, "i8")]
+    if begun:
+        x[:], flow[:] = begun
+        levels = levels[-1:]
+    for part in levels:
         if before is not None:
             q = np.flatnonzero(link & (before[a] != before[b]) & (part[a] == part[b]))
             if len(q):

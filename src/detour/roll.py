@@ -14,6 +14,7 @@ import sys
 import time
 import zlib
 
+import imagecodecs
 import numpy as np
 
 from .barcode import (
@@ -27,10 +28,20 @@ from .barcode import (
 )
 from .between import BEYOND, Judge, brightness
 from .catalog import FLAGS, map_and_scan, winding_flags
+from .cut import draw_cut
+from .doubts import adrift, end_turns, kept_numbers, torn_apart, torn_in_words
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
 from .sense import catalog_sense, runs_down, sense
-from .sheets import Course, clean_sheets, cut_jumps, piece_shares, sheet_lines
+from .sheets import (
+    FILLED,
+    Course,
+    as_radius,
+    clean_sheets,
+    cut_jumps,
+    piece_shares,
+    sheet_lines,
+)
 from .slabs import (
     FINE,
     LINK,
@@ -55,7 +66,6 @@ OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie 
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
 AGAIN = 300  # seconds after which a long count says again how far it is
-FILLED = 2**15  # what a radius on disk is raised by where the map shows nothing and the sheet was filled in
 
 
 class Work:
@@ -95,6 +105,18 @@ class Work:
         """The arrays of this name, made if there are none yet."""
         with np.load(self.keep(name, make)) as f:
             return {k: f[k] for k in f.files}
+
+    def begun(self, name: str) -> tuple | None:
+        """How far a long count was when it was stopped, if it has kept that under this name: its numbers and what its wishes carried."""
+        if not os.path.exists(self.path(f"{name}.npz")):
+            return None
+        kept = self.get(name)
+        return kept["turn"], kept["flow"]
+
+    def drop(self, name: str):
+        """Deletes what was kept under this name, if there is anything."""
+        if os.path.exists(self.path(f"{name}.npz")):
+            os.remove(self.path(f"{name}.npz"))
 
 
 class Count:
@@ -189,7 +211,7 @@ class Count:
         if before != self.seam:
             raise ValueError(
                 f"{self.work.folder} holds a count of papyrus that winds {ways[before]}. Choose another output folder, "
-                "or delete seam.npz, alone_*.npz, strip.npz, begun.npz and turns.npz there; what was read can stay."
+                "or delete seam.npz, alone_*.npz, strip.npz, begun*.npz and turns.npz there; what was read can stay."
             )
         top, left_handed = FLAGS
         if not told and left_handed in flags:
@@ -202,15 +224,14 @@ class Count:
         out |= {top: flags.get(top), "top_from": None if not flags else "catalog" if told else "winds"}
         return out | {"flags": flags}
 
-    def _watch(self, what: str, name: str | None = None):
-        """For a long count to call: every few minutes it says how far the count is, and keeps that under `name` if there is one."""
+    def _watch(self, what: str, name: str):
+        """For a long count to call: every few minutes it says how far the count is, and keeps that under `name`."""
         last = time.monotonic()
 
         def watch(turn, flow, left):
             nonlocal last
             if time.monotonic() - last >= AGAIN:
-                if name:
-                    self.work.put(name, turn=turn, flow=flow)
+                self.work.put(name, turn=turn, flow=flow)
                 self.say(f"{what}: {left:.1%} of the disagreement left")
                 last = time.monotonic()
 
@@ -218,14 +239,19 @@ class Count:
 
     def alone(self, k: int) -> dict:
         """The turns of one slab by its own evidence, and what the strip looks like then."""
+        name = f"begun_{k:02d}"
 
         def make():
-            slab = self.slab(k)
-            turn, flow = slab.count(self.seam, self.workers, self._watch(f"slab {k + 1}"))
+            slab, begun = self.slab(k), self.work.begun(name)
+            if begun:
+                self.say(f"slab {k + 1}: going on where its count was stopped")
+            turn, flow = slab.count(self.seam, self.workers, self._watch(f"slab {k + 1}", name), begun)
             self.say(f"slab {k + 1}: {turn.max() + 1} turns by its own evidence")
             return {"turn": turn.astype(np.int16), "flow": flow, "codes": slab.codes(turn, self.seam)}
 
-        return self.work.get(f"alone_{k:02d}", make)
+        found = self.work.get(f"alone_{k:02d}", make)
+        self.work.drop(name)
+        return found
 
     def compare(self) -> dict:
         """How many turns every slab is short of at each place of the strip, and how sure that is."""
@@ -246,16 +272,12 @@ class Count:
 
     def _go_on(self, wishes: Wishes, start: np.ndarray) -> np.ndarray:
         """The cheapest turns for all patches, counted from a first guess or from where a run was stopped in the middle of this."""
-        begun, flow = self.work.path("begun.npz"), None
-        if os.path.exists(begun):
-            with np.load(begun) as f:
-                turn, carried = f["turn"], f["flow"]
-            if (len(turn), len(carried)) == (len(start), len(wishes)):
-                start, flow = turn, carried
-                self.say("going on where this count was stopped")
+        begun, flow = self.work.begun("begun"), None
+        if begun and [len(v) for v in begun] == [len(start), len(wishes)]:
+            start, flow = begun
+            self.say("going on where this count was stopped")
         turn = wishes.number(len(start), start, flow, self._watch("all slabs", "begun"))
-        if os.path.exists(begun):
-            os.remove(begun)
+        self.work.drop("begun")
         return turn
 
     def together(self) -> dict:
@@ -361,12 +383,6 @@ class Count:
         return out
 
 
-def as_radius(stored, only_seen: bool = False) -> np.ndarray:
-    """Radii in units, NaN where nothing is kept, or `only_seen` where nothing was seen."""
-    kept = (0 < stored) & (stored < FILLED) if only_seen else stored > 0
-    return np.where(kept, (stored % FILLED) / np.float32(FINE), np.float32(np.nan))
-
-
 def turn_points(radius, heights, rays: Rays) -> np.ndarray:
     """Points of a turn, rows x rays x xyz. The last column of `radius` is the first ray once more, for the turn that it goes on as."""
     z = np.asarray(heights, float)[:, None]
@@ -433,6 +449,22 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
     return rows
 
 
+def write_cuts(folder: str, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int):
+    """Draws the turns on the scan at the middle height of every slab, of the heights where there is any sheet."""
+    os.makedirs(folder, exist_ok=True)
+    begin = 0
+    for heights in slabs:
+        rows = np.flatnonzero(stored[:, begin : begin + len(heights)].any((0, 2)))
+        if len(rows):
+            row = rows[len(rows) // 2]
+            turns = stored[:, begin + row]
+            turns = np.c_[turns, np.pad(turns[:, 0], 1)[1 + seam :][: len(turns)]]  # past the last ray a turn goes on as the next one
+            picture = draw_cut(scroll.scan, turn_points(as_radius(turns), np.full(len(turns), heights[row]), rays), turns >= FILLED)
+            with open(os.path.join(folder, f"z{heights[row] * scroll.pace:05.0f}.jpg"), "wb") as f:
+                f.write(imagecodecs.jpeg_encode(picture, 85, subsampling="444"))  # thin lines keep their colours
+        begin += len(heights)
+
+
 def run(args) -> dict:
     begin = time.monotonic()
 
@@ -468,14 +500,20 @@ def run(args) -> dict:
     turns = count.together()
     report, shares = count.report(turns)
     stored = count.sheets(turns)
+    kept, begins = kept_numbers(stored, heights, count.rays, args.workers), np.cumsum([0, *map(len, slabs)])
+    for k, about in zip(count.full, report):
+        rows = slice(begins[k], begins[k + 1])
+        about["innermost_turn"], about["outermost_turn"] = end_turns(stored[:, rows])
+        about["keep_their_number"] = float(np.nanmedian(kept[rows])) if np.isfinite(kept[rows]).any() else None
     rows = write_roll(args, scroll, count.rays, slabs, stored, count.seam, shares, winding.pop("flags"))
+    write_cuts(os.path.join(args.out, "cuts"), scroll, count.rays, slabs, stored, count.seam)
     say(f"{len(rows)} turns written")
     area, filled = (sum(r[k] for r in rows) for k in ("area_cm2", "filled_cm2"))
     pieces = piece_shares((as_radius(stored[:, i]) for i in range(len(heights))), count.seam)
     out = inputs | winding | {"turns": len(rows), "area_cm2": area}
     sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
     out |= {"area_cm2_filled": filled, "area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
-    out |= {"slabs": report}
+    out |= {"torn_apart": [[low * pace, high * pace] for low, high in torn_apart(kept, heights)], "slabs": report}
     with open(os.path.join(args.out, "roll.json"), "w") as f:
         json.dump(out, f, indent=2)
     return out
@@ -505,6 +543,8 @@ def main(argv=None) -> int:
     print(f", {out['area_cm2_filled']:.0f} cm2 of it filled in where the map shows none", end="")
     print("" if sure is None else f", {sure:.0f} cm2 of it with a turn that other heights confirm", end="")
     print(f". Largest piece without a gap: {out['area_cm2_of_largest_piece']:.0f} cm2")
+    for doubt in [*adrift(out["slabs"]), *torn_in_words(out["torn_apart"])]:
+        print(doubt)
     return 0
 
 

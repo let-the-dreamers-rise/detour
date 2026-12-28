@@ -23,6 +23,7 @@ from .slabs import Scroll, open_scroll, scroll_options
 from .volume import View
 
 EVERY = 512.0  # units from one cross-section to the next, 4.8 mm
+NEAREST = 96.0  # and where the axis runs more to the side than upwards, one more between them as long as they are further apart than this
 FINEST = 3.0  # the map is read on its finest level whose voxels are at least this large
 PIXELS = 4  # voxels of that level in one cell of a cross-section, along each side
 NEAR = 53.0  # units, half a millimetre: how far round a cell its sheets are counted
@@ -79,13 +80,18 @@ def warmth(section: Section, inside: np.ndarray) -> np.ndarray:
     return heat / heat.max()
 
 
-def calmest(places: list, cost: list, heights: np.ndarray) -> np.ndarray:
-    """One of the `places` (y, x) of every cross-section, so that what they cost and how far they move comes to the least."""
-    least, came = cost[0], []
+def calmest(places: list, cost: list, heights: np.ndarray, usual: float = EVERY) -> np.ndarray:
+    """One of the `places` (y, x) of every cross-section, so that what they cost and how far they move comes to the least.
+
+    `usual` is the distance between two cross-sections. Where they are closer together, each costs less.
+    """
+    gap = np.diff(heights)
+    share = (np.r_[gap[:1], gap] + np.r_[gap, gap[-1:]]) / (2 * usual) if len(gap) else np.ones(1)
+    least, came = cost[0] * share[0], []
     for k in range(1, len(places)):
-        move = ((places[k][:, None] - places[k - 1][None]) ** 2).sum(-1) / MOVE**2 * EVERY / (heights[k] - heights[k - 1])
+        move = ((places[k][:, None] - places[k - 1][None]) ** 2).sum(-1) / MOVE**2 * EVERY / gap[k - 1]
         came.append((least + move).argmin(1))
-        least = (least + move).min(1) + cost[k]
+        least = (least + move).min(1) + cost[k] * share[k]
     at = [int(least.argmin())]
     for below in reversed(came):
         at.append(int(below[at[-1]]))
@@ -129,16 +135,21 @@ def find_axis(view: View, low: float = 0.0, high: float = np.inf, workers: int =
         kept = np.argsort(cooler, kind="stable")[np.unique(np.linspace(0, len(y) - 1, min(len(y), PLACES)).astype(int))]
         return int(inside.sum()), np.c_[y, x][kept] * section.size + section.top, cooler[kept] / COOLER
 
-    heights = low + step * (np.arange(count) + 0.5)
+    seen, more, usual = {}, low + step * (np.arange(count) + 0.5), None
     with ThreadPoolExecutor(workers) as pool:
-        area, places, cost = zip(*pool.map(look, heights))
-    if not any(area):
-        raise none
-    area = np.array(area)
-    there = np.flatnonzero(area > WHOLE * np.median(area[area > 0]))
-    y, x = calmest([places[k] for k in there], [cost[k] for k in there], heights[there]).T
-    z = np.r_[heights[there[0]] - step / 2, heights[there], heights[there[-1]] + step / 2]
-    return Axis(z, np.pad(x, 1, "edge"), np.pad(y, 1, "edge"), "the warmest places of the map")
+        while len(more):
+            seen.update(zip(more, pool.map(look, more)))
+            if usual is None:
+                usual = np.median([area for area, *_ in seen.values() if area] or [0])
+                if not usual:
+                    raise none
+            z = np.array(sorted(h for h, (area, *_) in seen.items() if area > WHOLE * usual))
+            at = calmest([seen[h][1] for h in z], [seen[h][2] for h in z], z, step)
+            gap = np.diff(z)
+            steep = (np.hypot(*np.diff(at, axis=0).T) > gap) & (gap > NEAREST)
+            more = [h for h in (z[:-1] + gap / 2)[steep] if h not in seen]
+    y, x = np.pad(at, ((1, 1), (0, 0)), "edge").T
+    return Axis(np.r_[z[0] - step / 2, z, z[-1] + step / 2], x, y, "the warmest places of the map")
 
 
 def write_axis(path: str, scroll: Scroll):

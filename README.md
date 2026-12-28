@@ -42,7 +42,7 @@ detour-read addresses/missing/t052 -o ink
 detour-book strip --published --read addresses/missing ink -o book
 ```
 
-Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
+Look at `strip/cuts` first: cuts through the roll with every turn in its colour show at once where the count follows the papyrus. Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
 
 To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` counts 5 mm in the middle of a scroll that is still sealed. For files of your own it is `detour-roll PREDICTION --scan SCAN -o strip`, with paths or web addresses.
 
@@ -113,15 +113,17 @@ The fits win on the right turn, and they should: the one of September was given 
 
 ## Sealed scrolls
 
-All 13 sealed scrolls of the 2027 Grand Prize have the two files that DETOUR needs, and it has numbered a part of 12 of them so far. None is an easy roll. [What it makes of each](docs/results.md#sealed-scrolls-of-the-2027-grand-prize)
+All 13 sealed scrolls of the 2027 Grand Prize have the two files that DETOUR needs. It has numbered one of them over nearly its whole height, and a part of 11 more. None is an easy roll. [What it makes of each](docs/results.md#sealed-scrolls-of-the-2027-grand-prize)
 
-![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](docs/sealed.jpg)
+![A cut through the sealed scroll PHerc. 0211, crushed to a wedge: every turn is a line in its own colour, and the lines follow the sheets round every corner. Below, eight cuts through the whole height, coloured like the rings of a tree, ten turns to a colour](docs/sealed_0211.jpg)
 
-*PHerc. 0125, pressed flat and with both ends folded over: 85 turns in 18.5 mm of its height, 797 cm² of papyrus, numbered in about 25 minutes. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder.*
+*PHerc. 0211, a scroll that nobody has opened, over 15.6 of its 17 cm of height: 110 turns in one numbered strip, 8,506 cm² of papyrus, of which 2,733 cm² are holes that DETOUR filled in. It ran on four CPU cores, without a graphics card, and with the scroll team's axis file. Every run of `detour-roll` draws such cuts.*
 
-Nobody can check these numbers yet. On two other sealed scrolls published pieces test the count, and DETOUR knew nothing of them. In PHerc. 0800 six small surfaces that the scroll team's software grew by itself come out on six turns in a row. In PHerc. 1447 three published wraps with letters on them, w058, w060 and w062, come out two turns apart, as their names say, but only 36% to 44% of each lies on one of DETOUR's sheets, because this roll is torn at two places.
+**Nobody can check these numbers yet**, but a count can contradict itself, and `detour-roll` looks for that and says what it finds. A scroll has one inner end, so the innermost turn must have the same number at every height. Over the first 13.4 cm it is number 22 to 24, but in the last 2.2 cm it is 14, so the numbers there are about eight too low. And a sheet must keep its number from one row of points to the next. It does, except at two heights, 11.8 and 14.4 cm down, where the axis file jumps to the side. [More on this scroll](docs/results.md#pherc-0211-nearly-the-whole-scroll)
 
-Round a third published piece there is more to see. In November Priyank Aranke won a First Letters prize with three lines of letters on 8 cm² of PHerc. 0211. DETOUR numbered the 3.8 cm of the scroll round that piece, 87 turns and 1,827 cm², and read the turns on which it lies. Rows of strokes go on above and below it, on papyrus that no published piece covers:
+On two other sealed scrolls published pieces test the count, and DETOUR knew nothing of them. In PHerc. 0800 six small surfaces that the scroll team's software grew by itself come out on six turns in a row. In PHerc. 1447 three published wraps with letters on them, w058, w060 and w062, come out two turns apart, as their names say, but only 36% to 44% of each lies on one of DETOUR's sheets, because this roll is torn at two places.
+
+PHerc. 0211 has a published piece too. In November Priyank Aranke won a First Letters prize with three lines of letters on 8 cm² of it. DETOUR read the turns on which that piece lies, 3.8 cm high. Rows of strokes go on above and below it, on papyrus that no published piece covers:
 
 ![Two turns of PHerc. 0211, each read by two ink models: rows of strokes above and below the published piece, and two places larger](docs/next_lines.jpg)
 
@@ -131,6 +133,7 @@ Round a third published piece there is more to see. In November Priyank Aranke w
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
 - **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part below, it even pulled a part of that off by a turn.
+- **Where the roll bends like a knee.** The cross-sections of a scan are level. Where the core of a roll runs sideways, its sheets lie flat in them, and the count loses its place, as it does 14 cm down in PHerc. 0211.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other. That shows whether they agree. It does not prove that they are right.
 

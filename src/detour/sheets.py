@@ -12,6 +12,7 @@ import numba
 import numpy as np
 
 from .lines import Lines
+from .slabs import FINE
 
 NEAR = 6.0  # a line this far from the smooth surface of its turn is not used, in units
 JUMP = 4.0  # a step that neither the rays nor the sheet around it explain by more than this may be a jump, in units,
@@ -21,6 +22,13 @@ HOLE = (40, 80)  # holes of fewer rows or rays than this are filled
 SWEEPS, OVER = 60, 1.8  # how often every filled point moves to where its neighbours want it, and how much further, to be there sooner
 SMOOTH = ((5, 8, 25), (3, 5, 12), (2, 4, 8))  # rows and rays to either side, and least number of lines, of the medians
 WIDER = 10  # rays that are added on both sides of a turn, enough for the medians
+FILLED = 2**15  # what a radius on disk is raised by where the map shows nothing and the sheet was filled in
+
+
+def as_radius(stored, only_seen: bool = False) -> np.ndarray:
+    """Radii in units, NaN where nothing is kept, or `only_seen` where nothing was seen."""
+    kept = (0 < stored) & (stored < FILLED) if only_seen else stored > 0
+    return np.where(kept, (stored % FILLED) / np.float32(FINE), np.float32(np.nan))
 
 
 def widen(sheet: np.ndarray, rays: int = WIDER, seam: int = -1) -> np.ndarray:

@@ -5,11 +5,21 @@ import json
 import numpy as np
 import pytest
 from scipy import ndimage as ndi
-from small_roll import CORE, SHAPE, UM, round_the_core, write_scroll
+from small_roll import (
+    CORE,
+    PITCH,
+    SHAPE,
+    UM,
+    round_the_core,
+    write_level,
+    write_scroll,
+)
 
 from detour import catalog, umbilicus
 from detour.axis import load_axis
+from detour.lines import UNIT
 from detour.rays import Section
+from detour.volume import Prediction, View
 
 
 @pytest.fixture(scope="module", params=["round", "pressed"])
@@ -54,6 +64,46 @@ def test_a_scroll_is_taken_by_its_name(found, tmp_path, monkeypatch):
     monkeypatch.setattr(catalog, "scroll_files", {"PHerc0001": (names[0], names[2])}.get)
     assert umbilicus.main(["PHerc0001", "-o", str(tmp_path / "axis.json"), "--workers", "2"]) == 0
     assert (tmp_path / "axis.json").read_text() == path.read_text()
+
+
+@pytest.fixture(scope="module")
+def bent(tmp_path_factory):
+    """The map of a round roll whose core runs 300 units to the side within 100 units of height, and the way of its core."""
+    folder = str(tmp_path_factory.mktemp("bent") / "20260101000000-surface-1-surface-L0-th0.5.zarr")
+    heights, aside = (0.0, 500, 600, 1024), (200.0, 200, 500, 500)
+    z, y, x = np.ogrid[:512, :200, :352]
+    r = 2 * np.hypot(y - 100, x - np.interp(2 * z, heights, aside) / 2)
+    write_level(folder, np.uint8(255 * ((r > CORE) & (r < CORE + 6 * PITCH) & (r % PITCH < 4))), 64, None)
+    return View(Prediction(folder), 0, UM / UNIT), lambda z: np.interp(z, heights, aside)
+
+
+def test_the_axis_follows_a_core_that_runs_to_the_side(bent, monkeypatch):
+    """Where it moves more to the side than upwards, more cross-sections are looked at. Without them it would cut the corners."""
+    view, core = bent
+    monkeypatch.setattr(umbilicus, "EVERY", 128.0)
+    off, looked = [], []
+    for nearest in (24.0, np.inf):
+        monkeypatch.setattr(umbilicus, "NEAREST", nearest)
+        axis = umbilicus.find_axis(view)
+        z = np.arange(20.0, 1000, 10)
+        off.append(np.abs(axis.at(z)[:, 0] - core(z)).max())
+        looked.append(axis.z[1:-1])
+    assert off[0] < 50 and off[1] > 80
+    more = np.setdiff1d(*looked)
+    assert set(looked[1]) < set(looked[0]) and len(more) > 2 and more.min() > 448 and more.max() < 704
+
+
+def test_cross_sections_close_together_do_not_outweigh_the_others():
+    """Two places at every height. Over most of the height one is the warmer, and in ten cross-sections side by side the other."""
+    heights = np.r_[0.0, 512, 1024 + 16 * np.arange(10), 1680, 2192]
+    dense = np.arange(len(heights)) // 2 % 6 > 0
+    dense[-2:] = False
+    places = [np.array([[0.0, 0], [0, 150]])] * len(heights)
+    cost = [np.array([0.0, 1.2]) if not d else np.array([1.2, 0.0]) for d in dense]
+    assert dense.sum() == 10
+    assert (umbilicus.calmest(places, cost, heights) == 0).all()
+    even = umbilicus.calmest(places, cost, 512.0 * np.arange(len(heights)))
+    assert (even[dense, 1] == 150).all() and (even[~dense, 1] == 0).all()
 
 
 def test_packing_is_not_taken_for_papyrus():
