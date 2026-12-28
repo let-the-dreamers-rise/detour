@@ -1,15 +1,23 @@
 # DETOUR
 
-DETOUR counts the turns of a rolled scroll. From a CT scan and a surface prediction it gives every piece of papyrus the number of its turn. It finds the core of the scroll by itself, and it needs no marks made by hand and no graphics card. It writes the turns as surfaces that VC3D opens, everything that the official spiral fitter asks for on a new scroll, and flat layers for the ink models.
+DETOUR takes a rolled scroll from its CT scan to its text, in three commands. It counts the turns of the roll, finds the papyrus that nobody has traced yet, and reads the ink on it. It needs no marks made by hand and no graphics card.
 
-![Four strips of PHerc. 0139: the published layers with a hole between them, the same with the papyrus that DETOUR found, that papyrus in the scan, and the letters on it](docs/gap.jpg)
+```bash
+detour-roll $MAP --scan $SCAN -o strip                    # give every piece of papyrus the number of its turn
+detour-where strip --published --missing -o addresses     # which papyrus has nobody traced yet?
+detour-read addresses/missing --scan $SCAN -o ink         # what is written on it?
+```
 
-*A line of writing in PHerc. 0139 that none of the 37 published layers has. From top to bottom: 10 cm along the papyrus as the published layers show it, the same with papyrus that DETOUR found between them (yellow), that papyrus in the scan, and the letters that the team's open ink model reads on it. The clearest are ΩΝ and ΩΙ. No papyrologist has looked at them yet. [How it was found and checked](#what-nobody-has-traced-yet).*
+`$SCAN` is the public CT scan of a scroll and `$MAP` the public surface prediction made from it. The turns come out as surfaces that VC3D opens, together with everything that the official spiral fitter asks for on a new scroll.
+
+![One turn of PHerc. 0139. As the 37 published layers show it, most of it is missing. As DETOUR found and read it, it holds a column of about eleven lines of Greek letters. Below, five of the lines larger](docs/gap.jpg)
+
+*A column of Greek writing in PHerc. 0139 that none of the 37 published layers has. a: one turn of the scroll, 76 by 57 mm, as those layers show it. Blue: no layer lies there. b: the same turn as DETOUR found it, read with two open ink models, [Argus V3](https://huggingface.co/ruiconte/argus-v3) by ruiconte and [Reader V4](https://huggingface.co/domenicor046/reader-v4) by Domenico Russo. c: the frame in b, larger. No papyrologist has looked at the letters yet. [How it was found and checked](#what-nobody-has-traced-yet).*
 
 - **Over ten turns, 97.5% of its turn numbers are right** on a hand-checked sheet of PHerc. Paris 4. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces put 95.6% of that sheet on the right turn,** with no hand marks and no graphics card. The two official spiral fits, which had both, reach 96.8% and 99.3%, and run through air five times as often.
-- **On PHerc. 0139 its numbers run in step with all 37 published layers,** from the first to the last. 33 of them lie mostly on the turn of their own number. The other four have [slid onto a neighbour's sheet](#pherc-0139-where-37-layers-are-published).
-- **It finds what nobody has traced yet.** [One command](#what-nobody-has-traced-yet) lists the papyrus that no published piece of a scroll covers, and hands it over as surfaces for the ink models. That is how the line of writing above came to light.
+- **On PHerc. 0139 its numbers run in step with all 37 published layers,** from the first to the last and over their whole height of 5.7 cm. 36 of them lie mostly on the turn of their own number. The other one has [slid onto its neighbour's sheet](#pherc-0139-where-37-layers-are-published).
+- **It finds what nobody has traced yet, and reads it.** [One command](#what-nobody-has-traced-yet) lists the papyrus that no published piece of a scroll covers, and hands it over as surfaces. [The next](#read-the-ink) reads the ink on them with open models, straight from the scan. That is how the column above came to light.
 - **It needs two public files,** the scan and its surface prediction. All 13 sealed scrolls have both. Six of them have no official axis file, and DETOUR [finds the axis](#the-axis-without-hand-marks) about as well as people do by hand.
 - **It runs on four CPU cores:** 8 to 25 minutes for one to two centimetres of a scroll.
 - **The official import and spiral fitter take its files as they are.** They give the fitter what it lacks for a new scroll.
@@ -20,8 +28,9 @@ A scroll is one long sheet, wound up. Good tools already trace pieces of it, but
 |---|---|
 | [`detour-roll`](#count-the-turns-of-a-scroll) | numbers the turns of a scroll, or of a part of its height, and writes the numbered strip and the [input for the spiral fitter](#start-the-official-spiral-fitter-on-a-new-scroll) |
 | [`detour-axis`](#find-the-axis-alone) | finds the axis of a scroll (umbilicus) in its surface prediction. `detour-roll` does this by itself |
-| [`detour-where`](#give-any-piece-its-turn) | says on which turns of a numbered scroll any traced piece lies, where it slides onto another sheet, and which pieces are the same papyrus twice |
-| [`detour-layers`](#lay-turns-flat-for-the-ink-models) | lays turns flat, as the layers that the public ink models take |
+| [`detour-where`](#give-any-piece-its-turn) | says on which turns of a numbered scroll any traced piece lies, where it slides onto another sheet, which pieces are the same papyrus twice, and [what nobody has traced yet](#what-nobody-has-traced-yet) |
+| [`detour-read`](#read-the-ink) | reads the ink on turns, or on any other surfaces, straight from the scan, and draws the writing |
+| [`detour-layers`](#lay-turns-flat-for-the-ink-models) | lays turns flat, as the layers that other ink models take |
 | [`detour`](#trace-single-sheets) | traces single sheets round the places where two of them touch |
 | [`detour-join`](#join-blocks) | joins sheets that were traced block by block |
 
@@ -84,17 +93,17 @@ The fits win on the right turn, and they should: the one of September was given 
 
 ### PHerc. 0139, where 37 layers are published
 
-In 17.9 mm of the height of PHerc. 0139 DETOUR wrote 109 turns, 838 cm², and the largest piece without a gap has 456 cm². Of this scroll 37 layers are published, w023 to w059, numbered from the inside out. [`detour-where`](#give-any-piece-its-turn) says on which of DETOUR's turns each of them lies:
+Of this scroll 37 layers are published, w023 to w059, numbered from the inside out, over 5.7 cm of its height. DETOUR numbered that whole height in 24 minutes on four CPU cores: 111 turns with 3,382 cm² of papyrus. [`detour-where`](#give-any-piece-its-turn) says on which of these turns each published layer lies:
 
-- **The numbers run in step from the first layer to the last,** 36 turns further out. 33 of the 37 layers lie mostly on the turn of their own number.
-- **Four layers lie mostly one turn further in:** w042, w043, w044 and w046. It is these layers that have slid onto a neighbour's sheet, not DETOUR: w041 and w042 are the same papyrus on 90% of their area, w045 and w046 on 80%. And the surface prediction itself shows as many sheets between w040 and w047 as between other layers seven apart.
-- **Point by point,** 74% of the 489 cm² that the layers have at these heights lie on the turn of their own number, 15% on another turn, and 11% near no turn.
+- **The numbers run in step from the first layer to the last,** 36 turns further out. 36 of the 37 layers lie mostly on the turn of their own number.
+- **One layer, w046, lies mostly on the turn of w045.** It is the layer that has slid onto its neighbour's sheet, not DETOUR: the two are the same papyrus on 87% of their area. So are w041 and w042 on 80%.
+- **Point by point,** 74% of the 1,417 cm² of the layers lie on the turn of their own number, 20% on another turn, and 7% near no turn.
 
 ![The numbered strip of PHerc. 0139 laid flat in the scan, and a part of it enlarged](docs/strip.jpg)
 
-*These turns as one strip, laid flat in the scan: 9.1 m long and 18 mm high, in twelve rows. Black: no sheet. The outer turns of this scroll survive only on a part of their way round. Below, 69 mm of the strip enlarged, where the fibres of the papyrus run on across the whole piece.*
+*18 mm of this height as one strip, laid flat in the scan: 9.1 m long, in twelve rows. Black: no sheet. The outer turns of this scroll survive only on a part of their way round. Below, 69 mm of the strip enlarged, where the fibres of the papyrus run on across the whole piece.*
 
-The judge that comes with DETOUR has learned from this scroll too. With it the numbers run in step with the layers as well, and there are 118 turns: two more inside the first published layer and seven more outside the last one, where nothing can be checked. So take the outermost turns of this scroll as uncertain.
+The judge that comes with DETOUR has learned from this scroll too. In a count of these 18 mm with either judge the numbers run in step with the layers. But the one that comes with DETOUR finds 118 turns there and the other 109: two more inside the first published layer and seven more outside the last one, where nothing can be checked. So take the outermost turns of this scroll as uncertain.
 
 ### The axis, without hand marks
 
@@ -160,9 +169,15 @@ All 13 sealed scrolls have the two public files that `detour-roll` needs. None o
 
 *13 × 13 mm of the right-hand fold. The turns run through it without a break in their order.*
 
+On two other sealed scrolls published pieces test the count, and DETOUR knew nothing of them:
+
+- **PHerc. 0800:** six small surfaces that the scroll team's software grew by itself. In a count of 5 mm they come out on six turns in a row, with 68% to 98% of each on one sheet.
+- **PHerc. 1447:** three published wraps of it with letters on them, w058, w060 and w062, are two turns apart by their names. In a count of 3.2 cm (104 turns, 1,899 cm², 36 minutes) DETOUR puts them on its turns 44, 46 and 48. But only 36% to 44% of each wrap lies on one of its sheets, because this roll is torn at two places. We also read turns 43, 45, 47 and 49, which nobody has traced, with [Argus V3](https://huggingface.co/ruiconte/argus-v3). It finds the known letters on the wraps, and on these four turns only a few dark strokes, nothing that we would call a letter.
+
 ### Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
+- **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](#how-it-works) did not notice.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other (see step 7 below). That shows whether they agree. It does not prove that they are right.
 
@@ -172,7 +187,7 @@ All 13 sealed scrolls have the two public files that `detour-roll` needs. None o
 pip install .
 ```
 
-Python 3.10 or newer. Tested on Linux and on Windows 11, not yet on macOS. No graphics card is needed.
+Python 3.10 or newer. Tested on Linux and on Windows 11, not yet on macOS. No graphics card is needed. Only [`detour-read`](#read-the-ink) needs PyTorch, which `pip install ".[read]"` adds.
 
 ## Count the turns of a scroll
 
@@ -300,23 +315,62 @@ Missing: 619.4 of 1050.1 cm2 lie on none of these pieces
     9 smaller gaps
 ```
 
-- **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip` and reaching 2 mm onto the pieces beside it. `detour-layers` lays it flat for the ink models like any other surface.
+- **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip` and reaching 2 mm onto the pieces beside it, ready for [`detour-read`](#read-the-ink).
 - **`addresses/missing.csv`** says for every turn how much of it is missing, from where to where, which pieces cover the rest, and which surface holds the missing part. For a turn that no piece touches that is the turn itself, in `strip/turns/`.
 
-The gap of 15.7 cm² beside w047 and w046 has writing on it, as the picture at the top shows. (The judge that never saw this scroll finds the same gap, with 14.0 cm².) The letters come from the scroll team's [open ink model for 2.4 µm scans](https://huggingface.co/scrollprize/ink_canonical_2um), which read DETOUR's surface there. On our four CPU cores that takes hours, so only a part of the gap has been read so far. Two checks:
+The gap of 15.7 cm² beside w047 and w046 is part of a larger one. (The judge that never saw this scroll finds the same gap, with 14.0 cm².) Counted over the whole 5.7 cm that the published layers are high, the turn that runs through it has 44.9 cm² of papyrus, and 29.4 cm² of it lie in no published layer. The picture at the top shows what [`detour-read`](#read-the-ink) finds there: a column of about eleven lines, the margin on its left, and beyond that the ends of the lines of another column. In all, 377 cm² are missing between the first and the last published layer. Three checks:
 
-- **Does the model read DETOUR's surface as it reads a published one?** On a place that w046 has too, it gives the letters of the team's own ink picture of w046: the two have a correlation of 0.92 and say the same on 94% of the pixels.
-- **Is the line really new?** We searched the ink pictures of all 37 published layers for it. The best match anywhere has a correlation of 0.43. The letters of the first check find themselves in w046 with 0.75.
+- **Does a model read DETOUR's surface as it reads a published one?** On a place that w046 has too, the scroll team's [ink model for 2.4 µm scans](https://huggingface.co/scrollprize/ink_canonical_2um) gives the letters of the team's own ink picture of w046: the two have a correlation of 0.92 and say the same on 95% of the pixels. Round the column, where published layers do cover this turn, the two open models agree with the team's ink pictures as well as they do on a published turn, with 0.69 against 0.72.
+- **Is it really in no layer?** If a layer counts as having this papyrus from 150 µm away instead of 56 µm, 28.6 cm² are still missing.
+- **Is the writing really new?** We cut the column into 32 pieces of 15 by 11 mm and searched for each of them in the ink pictures of all 37 published layers. The pieces of a copy would turn up side by side in one layer. No two of these do. To test the search we did the same with 19 pieces of a published turn beside it, and 17 of them were found at their right place.
 
 Name your own pieces as well, `detour-where strip my_patches --published --missing -o addresses`, and the answer is what is left after them: where to trace next.
 
 ## Lay turns flat for the ink models
+
+`detour-read` needs no flat layers. For other ink models, or to look at the papyrus layer by layer:
 
 ```bash
 detour-layers strip/turns/t058 strip/turns/t059 --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o flat
 ```
 
 This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one.
+
+## Read the ink
+
+```bash
+pip install ".[read]"
+detour-read strip/turns/t052 --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o ink
+```
+
+This reads the turn with the gap in it. `detour-read` takes any tifxyz surfaces in the scan's voxels, or whole folders of them, such as `strip/turns` and `addresses/missing`.
+
+| In the output folder | What it holds |
+|---|---|
+| `t052.jpg` | the writing as a picture: ink in black on the papyrus as the scan shows it, white where there is none |
+| `t052.tif` | how likely every pixel is ink, from 0 to 255, in the pixels that `detour-layers` writes (9.6 µm) |
+| `read.csv` | the size of every surface, its area of papyrus, and how much of it is ink |
+
+The models look through 17 layers of papyrus at a time. `detour-read` lays these flat in memory, window by window, and writes only the pictures, while the flat layers of the example's 18 mm of scroll would fill about 19 GB. A turn of 75 by 18 mm takes 4 to 6 minutes on four CPU cores. A run that was stopped goes on where it was. PyTorch takes a graphics card if there is one, but we have not been able to try that.
+
+| Option | What it does |
+|---|---|
+| `--model` | `argus-v3` by ruiconte (the default), `reader-v4` by Domenico Russo, or a weights file of the same kind. Several with commas between them give the mean of what they see. The two named ones are open models (MIT License) for scans of 8.6 to 9.6 µm, and are downloaded and checked when they are first used |
+| `--step` | pixels from window to window (256). Fewer are slower and a little better |
+| `--reverse` | reads the sheet from its other side |
+| `--z0`, `--z1`, `--um`, `--voxel-um`, `--workers` | the heights to read, the pixel size, the scan's voxel size if its name does not hold it, and threads |
+| `--device` | where PyTorch works, such as `cuda` or `cpu` |
+
+- **It gives the answer of the scroll team's own ink program.** We ran both on the same 1.1 cm² with Reader V4: 95% of the pixels differ by at most 1 of 255, and none by more than 8.
+- **On a published turn it finds the published writing.** This is the turn beside the gap, held against the team's own ink picture, which comes from a model for 2.4 µm scans:
+
+  | | Correlation | Best overlap (F1) |
+  |---|---|---|
+  | Argus V3 | 0.69 | 0.67 |
+  | Reader V4 | 0.68 | 0.63 |
+  | **both, `--model argus-v3,reader-v4`**, in twice the time | **0.72** | **0.68** |
+
+- **A dark stroke is not yet a letter.** The models also mark cracks and dirt now and then, and they have learned from published layers of PHerc. 0139, though not from the papyrus in the gap. What is written there a papyrologist has to say.
 
 ## Find the axis alone
 
