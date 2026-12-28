@@ -10,7 +10,6 @@ import csv
 import glob
 import json
 import os
-import re
 import sys
 from dataclasses import dataclass
 
@@ -22,7 +21,7 @@ from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 from .axis import load_axis
 from .catalog import published
 from .missing import missing_in_words, write_missing
-from .numbered import Turns, common_turn, from_axis, read, surface
+from .numbered import Turns, common_turn, from_axis, read, scan_of, surface
 from .spiral import fitted_turn, write_numbers
 from .tifxyz import surface_area
 from .volume import web_address
@@ -84,15 +83,13 @@ def about_piece(path: str, volume: str) -> tuple[str, float]:
     """The name of a tifxyz folder and how many voxels of the scan `volume` one of its own is. A surface that lies in another scan is refused."""
     path = path.rstrip("/")
     meta = json.loads(read(path, "meta.json"))
-    belongs = meta.get("coordinates") or {}
-    named = re.search(r"-on-(\d{14})-", os.path.basename(path))
-    other = belongs.get("volume_uuid") or (named and named[1])
+    other = scan_of(path, meta)
     if other and other != volume:
         raise ValueError(f"{path} lies in the voxels of scan {other}, and the turns in those of scan {volume}. Give the copy of it for that scan.")
     above, folder = os.path.split(path)
     segment, kind = os.path.split(above)
     name = meta.get("name") or (os.path.basename(segment) if kind == "mesh" else folder)  # the scroll project keeps a segment's surfaces in <segment>/mesh
-    return name, 1 / belongs.get("scale_factor", 1.0)
+    return name, 1 / (meta.get("coordinates") or {}).get("scale_factor", 1.0)
 
 
 def read_piece(path: str, volume: str, um: float, scale: float | None) -> Piece:

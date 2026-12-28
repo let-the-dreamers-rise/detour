@@ -19,7 +19,8 @@ import tifffile
 from numba import config, njit, prange, set_num_threads
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
-from .numbered import read
+from .catalog import scan_address
+from .numbered import read, scan_of
 from .slabs import voxel_size
 from .volume import Prediction
 from .where import surfaces
@@ -203,13 +204,24 @@ def nearest_level(scan: Prediction, voxel_um: float, um: float) -> int:
 def scan_options(p: argparse.ArgumentParser, out: str):
     """Adds what every command that lays surfaces flat asks for; `out` says what it writes."""
     p.add_argument("surfaces", nargs="+", help="tifxyz folders in voxels of the scan, or folders of them such as the turns that detour-roll writes")
-    p.add_argument("--scan", required=True, help="the CT scan that the surfaces belong to: a folder, an https:// address or s3://bucket/key")
+    scan = "a folder, an https:// address or s3://bucket/key (default: the scan of the scroll team's catalog that the surfaces name)"
+    p.add_argument("--scan", help=f"the CT scan that the surfaces belong to: {scan}")
     p.add_argument("-o", "--out", required=True, help=out)
     p.add_argument("--um", type=float, default=UM, help=f"wanted micrometres per pixel; the nearest level of the scan is taken (default: {UM})")
     p.add_argument("--z0", type=float, help="lowest height to lay flat, in voxels of the scan (default: all)")
     p.add_argument("--z1", type=float, help="greatest height")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="threads (default: one for every processor)")
+
+
+def common_scan(surfaces: list[str]) -> str:
+    """The address of the scan in which all of these surfaces say that they lie."""
+    named = {scan_of(path, json.loads(read(path, "meta.json"))) for path in surfaces}
+    address = scan_address(*named) if len(named) == 1 and None not in named else None
+    if address is None:
+        raise ValueError("The surfaces do not all name one and the same scan of the scroll team's catalog. Give theirs with --scan.")
+    print(f"the scan is {address}", file=sys.stderr, flush=True)
+    return address
 
 
 def prepared(args) -> tuple[dict[str, str], Prediction, int, float, tuple[float, float] | None]:
@@ -221,10 +233,11 @@ def prepared(args) -> tuple[dict[str, str], Prediction, int, float, tuple[float,
     if args.workers < 1:
         raise ValueError("--workers must be at least 1.")
     set_num_threads(min(args.workers, config.NUMBA_NUM_THREADS))
-    voxel = args.voxel_um or voxel_size(args.scan)
+    at = args.scan or common_scan(paths)
+    voxel = args.voxel_um or voxel_size(at)
     if not voxel or voxel <= 0:
         raise ValueError("The scan's name does not say how large its voxels are. Give their size with --voxel-um.")
-    scan = Prediction(args.scan)
+    scan = Prediction(at)
     level = nearest_level(scan, voxel, args.um)
     if np.dtype(scan.meta(level)["dtype"]) != np.uint8:
         raise ValueError(f"The scan holds {np.dtype(scan.meta(level)['dtype'])} values. The ink models take 8 bits, so give the 8-bit scan.")

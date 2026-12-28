@@ -4,6 +4,7 @@ Every line of the surface map in a slab gets its turn by one exact optimisation.
 turn. What the other slabs say about that comes in later, as a weak hint and as links across the borders.
 """
 
+import argparse
 import os
 import re
 from dataclasses import dataclass, replace
@@ -50,6 +51,13 @@ def _nearest_level(volume: Prediction, start: int, um: float, wanted: float) -> 
     depth = max(round(np.log2(wanted / um)), start)
     volume.meta(depth - start)
     return View.of(volume, depth - start, depth, UNIT / um)
+
+
+def scroll_options(p: argparse.ArgumentParser):
+    """Adds the two files of a scroll that every command which works on a whole roll asks for."""
+    by_hand = "OME-Zarr surface prediction of a whole scroll, which needs --scan: a folder, an https:// address or s3://bucket/key"
+    p.add_argument("map", metavar="scroll", help=f"name of a scroll in the scroll team's catalog, such as PHerc0139, or an {by_hand}")
+    p.add_argument("--scan", help="the CT scan that the prediction was made from")
 
 
 def open_scroll(map_path: str, scan_path: str, axis_path: str | None = None, um: float | None = None) -> Scroll:

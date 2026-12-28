@@ -6,6 +6,7 @@ import glob
 import io
 import json
 import os
+import re
 
 import numpy as np
 import tifffile
@@ -28,6 +29,12 @@ def read(folder: str, name: str) -> bytes:
     if raw is None:
         raise FileNotFoundError(f"There is no {name} at {address}.")
     return raw
+
+
+def scan_of(folder: str, meta: dict) -> str | None:
+    """The id of the scan in whose voxels a surface lies, as its meta.json or else its published name, …-on-<id>-…, gives it."""
+    named = re.search(r"-on-(\d{14})-", os.path.basename(folder.rstrip("/")))
+    return (meta.get("coordinates") or {}).get("volume_uuid") or (named and named[1])
 
 
 def surface(folder: str, scale: float = 1.0, heights=(0, np.inf)) -> np.ndarray:

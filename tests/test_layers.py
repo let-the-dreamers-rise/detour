@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import tifffile
 
+from detour import layers
 from detour.layers import main, read_surface
 from detour.volume import Prediction
 
@@ -107,6 +108,33 @@ def test_a_stopped_run_goes_on_and_another_surface_is_refused(scan, tmp_path, mo
     assert len(asked) == 1 and np.array_equal(read(str(out / "t007.zarr")), before)
     assert main([folder, *command[:-3], "5", "--um", "4.8"]) == 1
     assert "Choose another output folder" in capsys.readouterr().err
+
+
+def named(folder, scan_id=None):
+    """A surface that names its scan, as DETOUR's own do in their `meta.json`; without an id it is left as it is."""
+    path = surface(folder)
+    if scan_id:
+        with open(os.path.join(path, "meta.json")) as f:
+            meta = json.load(f)
+        meta["coordinates"]["volume_uuid"] = scan_id
+        with open(os.path.join(path, "meta.json"), "w") as f:
+            json.dump(meta, f)
+    return path
+
+
+def test_the_scan_is_the_one_that_the_surfaces_name(scan, tmp_path, monkeypatch, capsys):
+    """By their `meta.json` or, as the published pieces do, by their name."""
+    monkeypatch.setattr(layers, "scan_address", {"20250101000000": scan}.get)
+    ours = named(tmp_path / "t007", "20250101000000")
+    published = named(tmp_path / "20260101000000-on-20250101000000-4.800um.tifxyz")
+    command = ["-o", str(tmp_path / "out"), "--um", "4.8", "--layers", "3"]
+    assert main([ours, published, *command]) == 0
+    assert scan in capsys.readouterr().err
+    assert main([ours, "--scan", scan, *command[:1], str(tmp_path / "by_hand"), *command[2:]]) == 0
+    assert np.array_equal(read(str(tmp_path / "out" / "t007.zarr")), read(str(tmp_path / "by_hand" / "t007.zarr")))
+    for others in ([named(tmp_path / "t008")], [ours, named(tmp_path / "t009", "20270101000000")], [named(tmp_path / "t010", "20270101000000")]):
+        assert main([*others, *command[:1], str(tmp_path / "none"), *command[2:]]) == 1
+        assert "--scan" in capsys.readouterr().err
 
 
 def test_clear_messages_for_wrong_input(scan, tmp_path, capsys):

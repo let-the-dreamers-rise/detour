@@ -6,7 +6,16 @@ import json
 import pytest
 
 from detour import catalog
-from detour.catalog import FLAGS, published, published_ink, winding_flags
+from detour.catalog import (
+    FLAGS,
+    OPEN_DATA,
+    map_and_scan,
+    published,
+    published_ink,
+    scan_address,
+    scroll_files,
+    winding_flags,
+)
 
 BUCKET = "https://bucket.s3.amazonaws.com"
 SCAN = f"{BUCKET}/PHerc0001/volumes/20260101000000-9.362um-1m-80keV-masked.zarr"
@@ -113,3 +122,58 @@ def test_the_newest_picture_of_every_surface_is_taken_in_the_size_that_is_asked_
     assert published_ink(SCAN, 2.4)[f"{at}/{surface(1)}"] == f"{at}/1/new-2.4um-ink.tif"
     assert published_ink(SCAN, 80)[f"{at}/{surface(4)}"] == f"{at}/4/coarse-9.362um-ink.jpg"
     assert published_ink(SCAN, 1) == {} and published_ink("/data/scan.zarr", 20) == {}
+
+
+def volume(um, scan, *maps):
+    """A scan as the catalog lists it, with files of other kinds beside its own and the surface maps made from it."""
+    kinds = [("ome-zarr-vcd3d", f"{scan}-new-form.zarr"), ("ome-zarr", f"{scan}.zarr/"), *(("surface-prediction-zarr", f"{m}/") for m in maps)]
+    return {"properties": {"pixel_size_um": um}, "data": [{"type": kind, "origins": [{"path": path}]} for kind, path in kinds]}
+
+
+@pytest.fixture
+def scrolls(monkeypatch):
+    held = {
+        "PHerc0139": {"coarse": volume(9.4, "0139/coarse", "0139/2026-m7", "0139/2025-m7"), "fine": volume(2.4, "0139/fine")},
+        "PHerc0014": {"coarse": volume(9.4, "0014/coarse", "0014/a-m7"), "fine": volume(2.4, "0014/fine", "0014/b-m7")},
+        "PHercParis4": {"old": volume(1.1, "P4/old", "P4/m7"), "20260101000000": volume(2.4, "P4/new", "P4/a-recto-2um-b", "P4/z-m7")},
+        "PHerc0500": {"fine": volume(2.4, "0500/fine"), "bare": {}, "sizeless": volume(None, "0500/a", "0500/b-m7")},
+        "PHerc0501": {"volumes": None},
+    }
+    catalog_file = {"samples": {name: {"volumes": volumes} for name, volumes in held.items()} | {"PHerc0501": {"volumes": None}}}
+    serve(monkeypatch, json.dumps(catalog_file).encode())
+
+
+@pytest.mark.parametrize(
+    "name, surface_map, scan",
+    [
+        ("PHerc0139", "0139/2026-m7", "0139/coarse"),  # the newest map, and no scan that has none
+        ("PHerc. 139", "0139/2026-m7", "0139/coarse"),
+        ("0014", "0014/b-m7", "0014/fine"),  # the finest scan
+        ("PHerc. Paris 4", "P4/a-recto-2um-b", "P4/new"),  # a map of the finest kind before a finer scan
+    ],
+)
+def test_a_scroll_is_found_by_its_name_with_its_best_map(scrolls, name, surface_map, scan):
+    assert scroll_files(name) == map_and_scan(name, None) == (f"{OPEN_DATA}/{surface_map}", f"{OPEN_DATA}/{scan}.zarr")
+
+
+def test_a_name_that_the_catalog_does_not_have_is_answered_with_those_it_has(scrolls, monkeypatch):
+    for name in ("PHerc0500", "PHerc0501", "PHerc1", ""):
+        with pytest.raises(ValueError, match=r"no surface map of a scroll .*: PHerc0014, PHerc0139, PHercParis4\."):
+            scroll_files(name)
+    serve(monkeypatch, None)
+    with pytest.raises(ValueError, match="could not be read.*--scan"):
+        scroll_files("PHerc0139")
+
+
+def test_files_are_taken_as_they_are_given_and_a_map_needs_its_scan(monkeypatch):
+    asked = serve(monkeypatch, None)
+    assert map_and_scan("a map", "its scan") == ("a map", "its scan")
+    for alone in ("maps/a.zarr", "https://example.org/a.zarr", "maps\\a.zarr"):
+        with pytest.raises(ValueError, match="--scan"):
+            map_and_scan(alone, None)
+    assert not asked
+
+
+def test_a_scan_is_found_by_its_id(scrolls):
+    assert scan_address("20260101000000") == f"{OPEN_DATA}/P4/new.zarr"
+    assert scan_address("20270101000000") is None

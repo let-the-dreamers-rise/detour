@@ -17,7 +17,8 @@ from small_roll import (
     write_scroll,
 )
 
-from detour import roll, sense, slabs, turns
+from detour import catalog, roll, sense, slabs, turns
+from detour.axis import load_axis
 from detour.barcode import PLACES, place
 from detour.lines import UNIT
 from detour.rays import RAYS
@@ -467,6 +468,42 @@ def test_wrong_inputs_are_named(counted, tmp_path, capsys):
     ):
         assert roll.main(change) == 1
         assert words in capsys.readouterr().err
+
+
+def begun(command, monkeypatch):
+    """What the command would work on: it is stopped before the work begins."""
+
+    def stop(_, inputs):
+        begun.inputs = inputs
+        raise ValueError("Enough.")
+
+    monkeypatch.setattr(roll, "Work", stop)
+    assert roll.main(command) == 1
+    return begun.inputs
+
+
+def test_a_scroll_is_taken_by_its_name(counted, tmp_path, monkeypatch, capsys):
+    _, (surface_map, _, scan, *rest), _ = counted
+    monkeypatch.setattr(catalog, "scroll_files", {"PHerc0001": (surface_map, scan)}.get)
+    inputs = begun(["PHerc0001", *rest], monkeypatch)
+    assert (inputs["map"], inputs["scan"]) == (surface_map, scan)
+    said = capsys.readouterr().err
+    assert surface_map in said and scan in said
+
+
+def test_so_many_millimetres_are_counted_in_the_middle(counted, monkeypatch, capsys):
+    _, args, _ = counted
+    middle = load_axis(args[4]).z[[0, -1]].mean()
+    low, high = begun([*args, "--mm", "5"], monkeypatch)["heights"]
+    blocks = 36 / 2  # voxels by which blocks of eight rows can miss the ends
+    assert (low + high) / 2 == pytest.approx(middle, abs=blocks)
+    assert high - low == pytest.approx(5000 / (2 * UNIT), abs=2 * blocks)
+    whole = begun(args, monkeypatch)["heights"]
+    assert begun([*args, "--mm", "1000"], monkeypatch)["heights"] == whole
+    capsys.readouterr()
+    for more in (["--z0", "10"], ["--z1", "900"]):
+        assert roll.main([*args, "--mm", "5", *more]) == 1
+        assert "--mm or with" in capsys.readouterr().err
 
 
 def test_a_pressed_roll_is_counted_too_and_needs_no_axis(tmp_path):

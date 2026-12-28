@@ -26,7 +26,7 @@ from .barcode import (
     renumbered,
 )
 from .between import BEYOND, Judge, brightness
-from .catalog import FLAGS, winding_flags
+from .catalog import FLAGS, map_and_scan, winding_flags
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
 from .sense import catalog_sense, runs_down, sense
@@ -40,6 +40,7 @@ from .slabs import (
     Slab,
     open_scroll,
     reach,
+    scroll_options,
     slab_heights,
 )
 from .spiral import fit_level, numbered_points, write_fit_inputs, write_numbers
@@ -440,12 +441,20 @@ def run(args) -> dict:
 
     if args.workers < 1:
         raise ValueError("--workers must be at least 1.")
+    if args.mm is not None and (args.z0, args.z1) != (None, None):
+        raise ValueError("Give the heights either with --mm or with --z0 and --z1.")
+    args.map, args.scan = map_and_scan(args.map, args.scan)
+    say(f"the map is {args.map}")
+    say(f"the scan is {args.scan}")
     scroll = open_scroll(args.map, args.scan, args.axis, args.voxel_um)
     pace = scroll.pace
     low, high = (None if z is None else z / pace for z in (args.z0, args.z1))
     if scroll.axis is None:
         scroll.axis = find_axis(scroll.map, low or 0.0, np.inf if high is None else high, args.workers)
         say(f"axis found from z {scroll.axis.z[0] * pace:.0f} to {scroll.axis.z[-1] * pace:.0f}")
+    if args.mm is not None:
+        ends = scroll.axis.z[[0, -1]]
+        low, high = np.clip(ends.mean() + args.mm / UNIT * np.array([-500, 500]), *ends)
     slabs = slab_heights(scroll, low, high)
     heights = np.concatenate(slabs)
     ends = [float(heights[0] * pace), float(heights[-1] * pace)]
@@ -474,12 +483,12 @@ def run(args) -> dict:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-roll", description="Count the turns of a scroll and write it as one numbered strip of papyrus.")
-    p.add_argument("map", help="OME-Zarr surface prediction of the whole scroll: a folder, an https:// address or s3://bucket/key")
-    p.add_argument("--scan", required=True, help="the CT scan that the prediction was made from")
+    scroll_options(p)
     p.add_argument("--axis", help="umbilicus JSON with control_points, in voxels of the scan: a file or an address (default: found)")
     p.add_argument("-o", "--out", required=True, help="folder for the strip; a run that was stopped goes on where it was")
     p.add_argument("--z0", type=float, help="lowest height, in voxels of the scan (default: where the axis begins)")
     p.add_argument("--z1", type=float, help="greatest height (default: where the axis ends)")
+    p.add_argument("--mm", type=float, help="count only so many millimetres of the height, in the middle of the roll")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
     p.add_argument("--winds", choices=("in", "out"), help="which way the papyrus winds from the x axis to the y axis (default: found)")
     p.add_argument("--straight", action="store_true", help="send straight rays out from the axis, as for a roll that was never crushed")

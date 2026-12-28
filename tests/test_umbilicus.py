@@ -7,7 +7,7 @@ import pytest
 from scipy import ndimage as ndi
 from small_roll import CORE, SHAPE, UM, round_the_core, write_scroll
 
-from detour import umbilicus
+from detour import catalog, umbilicus
 from detour.axis import load_axis
 from detour.rays import Section
 
@@ -47,6 +47,13 @@ def test_only_the_heights_asked_for_are_looked_at(found, tmp_path, monkeypatch):
     assert umbilicus.main([*names[:3], "-o", str(tmp_path / "part.json"), "--z0", "150", "--z1", "200"]) == 0
     axis = load_axis(str(tmp_path / "part.json"))
     assert 100 < axis.z[0] < 150 and 200 < axis.z[-1] < 250
+
+
+def test_a_scroll_is_taken_by_its_name(found, tmp_path, monkeypatch):
+    _, names, path = found
+    monkeypatch.setattr(catalog, "scroll_files", {"PHerc0001": (names[0], names[2])}.get)
+    assert umbilicus.main(["PHerc0001", "-o", str(tmp_path / "axis.json"), "--workers", "2"]) == 0
+    assert (tmp_path / "axis.json").read_text() == path.read_text()
 
 
 def test_packing_is_not_taken_for_papyrus():

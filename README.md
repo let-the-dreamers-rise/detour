@@ -5,13 +5,13 @@
 **From a CT scan to a book.** A scroll is one long sheet, wound up, and its text stands on that sheet in columns. DETOUR takes the CT scan of a scroll that is still rolled up, counts the turns of the roll, finds the papyrus that nobody has traced yet, and reads the ink on it. Then it puts everything that was ever read of this scroll in its place and writes it as a book, one page for each column, and as a page on which you can walk along the scroll in your browser. It needs no marks made by hand and no graphics card.
 
 ```bash
-detour-roll $MAP --scan $SCAN -o strip                    # give every piece of papyrus the number of its turn
+detour-roll PHerc0139 -o strip                            # give every piece of papyrus the number of its turn
 detour-where strip --published --missing -o addresses     # which papyrus has nobody traced yet?
-detour-read addresses/missing --scan $SCAN -o ink         # what is written on it?
+detour-read addresses/missing -o ink                      # what is written on it?
 detour-book strip --published --read addresses/missing ink -o book    # everything that was read, in its place
 ```
 
-`$SCAN` is the public CT scan of a scroll and `$MAP` the public surface prediction made from it.
+`PHerc0139` is the name of a scroll. DETOUR finds its files in the scroll team's public catalog, which has what it needs for 36 scrolls.
 
 [![A film: the burnt roll of PHerc. 0139 unrolls into a strip of 3.4 metres, covered with Greek letters. Its outer turns are blue, found and read by DETOUR. Then come the beige turns that the scroll team has published, with a blue column in the middle](docs/unrolling.webp)](https://let-the-dreamers-rise.github.io/detour/unrolling.mp4)
 
@@ -22,7 +22,7 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 - **It finds writing that no published layer has.** In PHerc. 0139 a whole column stands on papyrus that the layers miss, and the turns just outside the last layer are full of writing. A second ink model shows the same letters. [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
 - **Its turn numbers hold over a distance.** On a hand-checked sheet of PHerc. Paris 4 they are right for 97.5% of the pairs ten turns apart. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces stay on the papyrus.** They put 95.6% of that sheet on the right turn. The two official spiral fits, which had hand marks and a graphics card, reach 96.8% and 99.3%, and run through air five times as often.
-- **It needs two public files.** All 13 sealed scrolls of the 2027 Grand Prize have both. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
+- **The name of a scroll is all it needs.** For 36 scrolls the catalog has the CT scan and the surface prediction that DETOUR works from, and all 13 sealed scrolls of the 2027 Grand Prize are among them. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
 - **It fits into the pipeline.** VC3D opens its surfaces. The official import and spiral fitter take its files as they are, and it writes [all that the fitter asks for on a new scroll](docs/commands.md#start-the-official-spiral-fitter-on-a-new-scroll).
 
 ## Try it
@@ -36,16 +36,15 @@ pip install ".[read]"
 Python 3.10 or newer, on Linux, Windows 11 or macOS (not tested there yet). Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139 in about 10 minutes on four CPU cores, find the papyrus there that no published layer has, and read one turn of it:
 
 ```bash
-S=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139
-MAP=$S/representations/predictions/surfaces/20260102150214-surface-20260203205514-surface-recto-2um-ps192-L0-th0.5.zarr
-SCAN=$S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr
-detour-roll $MAP --scan $SCAN --z0 11900 --z1 19600 -o strip
+detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip
 detour-where strip --published --missing -o addresses
-detour-read addresses/missing/t052 --scan $SCAN -o ink
+detour-read addresses/missing/t052 -o ink
 detour-book strip --published --read addresses/missing ink -o book
 ```
 
 Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
+
+To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` counts 5 mm in the middle of a scroll that is still sealed. For files of your own it is `detour-roll PREDICTION --scan SCAN -o strip`, with paths or web addresses.
 
 | Command | What it does |
 |---|---|

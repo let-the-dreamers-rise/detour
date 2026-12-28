@@ -16,9 +16,10 @@ import numpy as np
 import scipy.ndimage as ndi
 
 from .axis import Axis, control_points
+from .catalog import map_and_scan
 from .lines import UNIT
 from .rays import LEAK, PLANES, Section, _balance, _corners, _flow
-from .slabs import Scroll, open_scroll
+from .slabs import Scroll, open_scroll, scroll_options
 from .volume import View
 
 EVERY = 512.0  # units from one cross-section to the next, 4.8 mm
@@ -151,8 +152,7 @@ def write_axis(path: str, scroll: Scroll):
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="detour-axis", description="Find the axis of a scroll, its umbilicus, in the surface map. No hand marks are needed.")
-    p.add_argument("map", help="OME-Zarr surface prediction of the whole scroll: a folder, an https:// address or s3://bucket/key")
-    p.add_argument("--scan", required=True, help="the CT scan that the prediction was made from")
+    scroll_options(p)
     p.add_argument("-o", "--out", default="umbilicus.json", help="file for the axis, in voxels of the scan (default: %(default)s)")
     p.add_argument("--z0", type=float, default=0.0, help="lowest height, in voxels of the scan (default: where the roll begins)")
     p.add_argument("--z1", type=float, default=np.inf, help="greatest height (default: where the roll ends)")
@@ -165,7 +165,7 @@ def main(argv=None) -> int:
             raise ValueError("--workers must be at least 1.")
         if args.z0 >= args.z1:
             raise ValueError("--z1 must be greater than --z0.")
-        scroll = open_scroll(args.map, args.scan, um=args.voxel_um)
+        scroll = open_scroll(*map_and_scan(args.map, args.scan), um=args.voxel_um)
         scroll.axis = find_axis(scroll.map, args.z0 / scroll.pace, args.z1 / scroll.pace, args.workers)
         write_axis(args.out, scroll)
     except (ValueError, OSError, KeyError, TypeError) as e:

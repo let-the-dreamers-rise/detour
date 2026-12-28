@@ -3,14 +3,12 @@
 ## Count the turns of a scroll
 
 ```bash
-S=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139
-detour-roll $S/representations/predictions/surfaces/20260102150214-surface-20260203205514-surface-recto-2um-ps192-L0-th0.5.zarr \
-    --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr \
-    --axis $S/representations/umbilicus/20260102150214-umbilicus-20260826112529.json \
-    --z0 11900 --z1 19600 -o strip
+detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip
 ```
 
-This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. Leave out `--axis` too, and DETOUR finds the scroll's axis itself: the command then needs only the surface prediction and the scan it was made from. A run that was stopped goes on where it was, also in the middle of the longest step, the count of all heights together, which says every five minutes how far it is.
+This numbers 18 mm of the height of PHerc. 0139, in about 10 minutes on four CPU cores. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was, also in the middle of the longest step, the count of all heights together, which says every five minutes how far it is.
+
+DETOUR works from two files, the CT scan of a scroll and the surface prediction made from it, and looks them up in the scroll team's catalog. That has both for 36 scrolls, and a name it does not know is answered with the whole list. Where a scroll has several, DETOUR takes a `recto-2um` prediction if there is one, and otherwise the one from the finest scan. It says at the start which files it took. For any others give their paths or web addresses, `detour-roll PREDICTION --scan SCAN -o strip`.
 
 | In the output folder | What it holds |
 |---|---|
@@ -25,6 +23,8 @@ Turn 0 is the innermost one that was found, so the numbers differ from another c
 | Option | What it does |
 |---|---|
 | `--z0`, `--z1` | the heights to number, in voxels of the scan |
+| `--mm 5` | numbers 5 mm in the middle of the roll. That is the quickest look at a scroll |
+| `--scan` | the CT scan, where the prediction is given as a file and not by the scroll's name |
 | `--axis` | an umbilicus file to use instead of the axis that the command finds |
 | `--winds in` or `out` | whether the papyrus runs inwards or outwards as the angle round the axis grows. Needed only if the command says that neither the team's catalog nor the sheets can tell |
 | `--straight` | sends straight rays out from the axis. That is faster, and as good on a roll that was never crushed |
@@ -60,6 +60,7 @@ We ran these commands on PHerc. Paris 4. The import took all 146 turns, their nu
 ## Give any piece its turn
 
 ```bash
+S=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139
 detour-where strip $S/segments/20260108000000-w041_2026010816/mesh/20260108000000-on-20260102150214-2.399um.tifxyz \
     $S/segments/20260206000000-w042_2026020613/mesh/20260206000000-on-20260102150214-2.399um.tifxyz -o addresses
 ```
@@ -116,19 +117,19 @@ Name your own pieces as well, `detour-where strip my_patches --published --missi
 `detour-read` needs no flat layers. For other ink models, or to look at the papyrus layer by layer:
 
 ```bash
-detour-layers strip/turns/t058 strip/turns/t059 --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o flat
+detour-layers strip/turns/t058 strip/turns/t059 -o flat
 ```
 
-This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one.
+This writes `flat/t058.zarr` and so on: 21 layers, one pixel apart, at the level of the scan nearest to 9.6 µm, in the layer order of the published flat volumes. The public ink models read them as they are. For the 2.4 µm models add `--um 2.4 --layers 64`. It takes any tifxyz surface in the scan's voxels, also a published one. The scan is the one that the surfaces themselves name. `--scan` gives it for surfaces that name none.
 
 ## Read the ink
 
 ```bash
 pip install ".[read]"
-detour-read strip/turns/t052 --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o ink
+detour-read strip/turns/t052 -o ink
 ```
 
-This reads the turn with the gap in it. `detour-read` takes any tifxyz surfaces in the scan's voxels, or whole folders of them, such as `strip/turns` and `addresses/missing`.
+This reads the turn with the gap in it. `detour-read` takes any tifxyz surfaces in the scan's voxels, or whole folders of them, such as `strip/turns` and `addresses/missing`, and finds their scan as `detour-layers` does.
 
 | In the output folder | What it holds |
 |---|---|
@@ -202,11 +203,10 @@ Nine in ten of the places that the page gives are within 0.02 mm of those in `st
 ## Find the axis alone
 
 ```bash
-detour-axis $S/representations/predictions/surfaces/20260102150214-surface-20260203205514-surface-recto-2um-ps192-L0-th0.5.zarr \
-    --scan $S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr -o umbilicus.json
+detour-axis PHerc0139 -o umbilicus.json
 ```
 
-This writes the axis of PHerc. 0139 in the format of the official umbilicus files, in voxels of the scan, for any tool that asks for one: the spiral fitter, the winding models, VC3D. It takes up to three minutes per scroll.
+This writes the axis of PHerc. 0139 in the format of the official umbilicus files, in voxels of the scan, for any tool that asks for one: the spiral fitter, the winding models, VC3D. It takes up to three minutes per scroll. Files of your own are given as for `detour-roll`.
 
 ## Trace single sheets
 
