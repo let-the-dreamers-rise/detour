@@ -79,12 +79,17 @@ The largest gap is beside w047 and w046. The turn that runs through it has 44.9 
 
 ![The turn as the 37 published layers show it, and as DETOUR found and read it](gap.jpg)
 
-[`detour-read`](commands.md#read-the-ink) finds a column of about eleven lines on it, 4.6 mm apart, the margin on its left, and beyond that the ends of the lines of another column. Four checks:
+[`detour-read`](commands.md#read-the-ink) finds a column of about eleven lines on it, 4.6 mm apart, the margin on its left, and beyond that the ends of the lines of another column. Five checks:
 
 - **Is the papyrus really in no layer?** If a layer counts as having it from 150 µm away instead of 56 µm, 28.6 cm² are still missing.
 - **Does an ink model read DETOUR's surface as it reads a published one?** On a place that w046 has too, the scroll team's [ink model for 2.4 µm scans](https://huggingface.co/scrollprize/ink_canonical_2um) gives the letters of the team's own ink picture of w046: the two have a correlation of 0.92 and say the same on 95% of the pixels.
 - **Do the two open models agree with the team's ink pictures?** Round the column, where published layers do cover this turn, as well as they do on a published turn: with 0.69 against 0.72.
+- **Does a second model see the same letters?** We laid the turn flat and read it twice, once with Argus V3 alone and once with Reader V4 alone. Both show the same letters in the same places. The two pictures have a correlation of 0.82, as on the published turn beside this one. It falls to 0.02 once one of them is moved by 1.5 mm down and 1.5 mm to the right.
 - **Is the writing really new?** We cut the column into 32 pieces of 15 by 11 mm and searched for each of them in the ink pictures of all 37 published layers. The pieces of a copy would turn up side by side in one layer. No two of these do. To test the search we did the same with 19 pieces of a published turn beside it, and 17 of them were found at their right place.
+
+![The found column as each of the two ink models reads it alone, and four of its lines larger](two_models.jpg)
+
+*The turn laid flat, 81 by 66 mm, as each model reads it alone, and four of its lines larger. Dark is ink. No stroke was drawn or mended by hand.*
 
 ### The turns outside the last layer
 
