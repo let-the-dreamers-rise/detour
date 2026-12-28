@@ -203,6 +203,29 @@ On two of them published pieces test the count, and DETOUR knew nothing of them:
 - **PHerc. 0800:** six small surfaces that the scroll team's software grew by itself. In a count of 5 mm they come out on six turns in a row, with 68% to 98% of each on one sheet.
 - **PHerc. 1447:** three published wraps of it with letters on them, w058, w060 and w062, are two turns apart by their names. In a count of 3.2 cm (104 turns, 1,899 cm², 36 minutes) DETOUR puts them on its turns 44, 46 and 48. But only 36% to 44% of each wrap lies on one of its sheets, because this roll is torn at two places. We also read turns 43, 45, 47 and 49, which nobody has traced, with [Argus V3](https://huggingface.co/ruiconte/argus-v3). It finds the known letters on the wraps, and on these four turns only a few dark strokes, nothing that we would call a letter.
 
+### PHerc. 0211: rows of strokes beside the first letters
+
+One piece of this scroll is published, 57 by 16 mm, 7.9 cm². Priyank Aranke read three lines on it and won a First Letters prize for them in November 2026. DETOUR numbered the 3.8 cm of the scroll round it (z 5,798 to 9,886): 87 turns and 1,827 cm², of which 378 cm² are filled holes. It knew nothing of the piece. `detour-where` finds 68% of the piece on one of DETOUR's sheets, from turn 23.9 to 25.5, and 24% one turn further out: the two part by one sheet between two folds in which the papyrus is torn, and we can't tell which of them slipped there.
+
+![Two turns of PHerc. 0211, each read by two ink models: rows of strokes above and below the published piece, and two places larger](next_lines.jpg)
+
+*The right halves of turns 25 and 24, 38 mm high, read by `detour-read` with [Argus V3](https://huggingface.co/ruiconte/argus-v3) and, as a separate run, with [Reader V4](https://huggingface.co/domenicor046/reader-v4). Sand: within 56 µm of the published piece. Blue: papyrus that no published piece covers. Dots: the rows of the three known lines. Rings: the same spacing carried on, from those three lines alone.*
+
+Where the piece lies on DETOUR's turns our readings show its letters (correlation with the published picture 0.64, 0.73 and 0.74 on turns 25, 24 and 23). What speaks for the strokes above and below it:
+
+- **They stand where the next lines should be.** The place and the spacing of the three known lines predict the other rows. With the strokes outside the piece shifted up or down at random, 1 of about 190 tries fits as well (both models together; Argus V3 alone 1 in 480, Reader V4 alone 1 in 36).
+- **The rows run on round the scroll.** On twelve turns in a row, 20 to 31, the strokes that Argus V3 sees stand in rows 4.7 mm apart. None of 1,000 shufflings comes out as even. With the turns that hold a part of the piece left out it is 4.8 mm, and 14 of 1,000 do as well.
+- **Two models by two authors see the same strokes** at the two places that are drawn larger.
+
+What does not:
+
+- **That the two models agree is no proof.** They agree just as well (correlation 0.61 to 0.77) on turns where neither shows a clear letter as on the turns with the known lines (0.66 to 0.76). Both may simply see the same dark spots.
+- Neither model's page says whether this scroll was part of its training.
+- Nobody can check yet how right the turn numbers on this scroll are.
+- No papyrologist has looked. The published piece is a crop of a larger one, so its author may have seen some of these rows before us.
+
+We also read 27 turns in the 5 mm below (z 9,941 to 10,445), and there we saw only blotches.
+
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.

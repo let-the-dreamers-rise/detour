@@ -122,6 +122,12 @@ All 13 sealed scrolls of the 2027 Grand Prize have the two files that DETOUR nee
 
 Nobody can check these numbers yet. On two other sealed scrolls published pieces test the count, and DETOUR knew nothing of them. In PHerc. 0800 six small surfaces that the scroll team's software grew by itself come out on six turns in a row. In PHerc. 1447 three published wraps with letters on them, w058, w060 and w062, come out two turns apart, as their names say, but only 36% to 44% of each lies on one of DETOUR's sheets, because this roll is torn at two places.
 
+Round a third published piece there is more to see. In November Priyank Aranke won a First Letters prize with three lines of letters on 8 cm² of PHerc. 0211. DETOUR numbered the 3.8 cm of the scroll round that piece, 87 turns and 1,827 cm², and read the turns on which it lies. Rows of strokes go on above and below it, on papyrus that no published piece covers:
+
+![Two turns of PHerc. 0211, each read by two ink models: rows of strokes above and below the published piece, and two places larger](docs/next_lines.jpg)
+
+*Sand: the published piece. Blue: what DETOUR adds. The three known lines alone say where the next rows should stand (rings), and the strokes do stand there. Shifted at random, they fit that well only once in about 190 times. They are candidates for a papyrologist to judge, not letters that we claim. [What speaks for them, and what does not](docs/results.md#pherc-0211-rows-of-strokes-beside-the-first-letters)*
+
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
