@@ -88,7 +88,7 @@ The largest gap is beside w047 and w046. The turn that runs through it has 44.9 
 
 ### The turns outside the last layer
 
-The last published layer, w059, runs from turn 65.2 to 66.3 of DETOUR's count. Outside it we have read the rest of turn 66 and the turns 67 to 72 so far: 64 cm of the strip, with 337 cm² of papyrus that is in no layer. Argus V3 finds line after line of writing all along them (columns 2 to 10 in the picture at the top of the README), with more noise on the two outermost.
+The last published layer, w059, runs from turn 65.2 to 66.3 of DETOUR's count. Outside it we have read the rest of turn 66 and the turns 67 to 72 so far: 64 cm of the strip, with 337 cm² of papyrus that is in no layer. Argus V3 finds line after line of writing all along them (columns 2 to 10 in [this picture](book.jpg)), with more noise on the two outermost.
 
 ![One of these turns, and three places larger, each as two ink models read it](outer.jpg)
 
@@ -103,7 +103,7 @@ The models have learned from published layers of PHerc. 0139, though not from th
 
 ## The scroll as one strip of text
 
-[`detour-book`](commands.md#make-the-scroll-a-book) puts the published ink pictures of the 37 layers, and what `detour-read` has read beside them, on the numbered turns. Side by side in reading order the turns are the strip at the top of the README, and [the book](PHerc0139.pdf) has a page for each of its columns.
+[`detour-book`](commands.md#make-the-scroll-a-book) puts the published ink pictures of the 37 layers, and what `detour-read` has read beside them, on the numbered turns. Side by side in reading order the turns are [one strip](book.jpg) of 3.4 m. [The book](https://let-the-dreamers-rise.github.io/detour/PHerc0139.pdf) has a page for each of its columns, and [in your browser](https://let-the-dreamers-rise.github.io/detour/) you can walk along all of it.
 
 The scribe wrote columns of nearly the same width. So if the turns are in the right order and none is lost, the columns should follow each other evenly along the whole strip, across every seam. They do: on the turns 68 to 29 that the layers cover, `detour-book` finds 38 columns, one every 7.4 cm (nine in ten between 7.2 and 7.6 cm).
 

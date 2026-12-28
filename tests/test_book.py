@@ -180,7 +180,7 @@ def test_the_columns_are_the_pages(roll, capsys):
     assert [area[name] for name in ("published_cm2", "elsewhere_cm2", "unread_cm2")] == pytest.approx([mm * TALL / 100 for mm in whole], rel=0.05, abs=0.3)
     assert [float(row["area_cm2"]) for row in readings] == pytest.approx([area["published_cm2"], area["elsewhere_cm2"]], rel=0.005)
     raw = (folder / "book" / "book.pdf").read_bytes()
-    assert int(re.search(rb"/Count (\d+)", raw)[1]) == 1 + len(columns) and b"(Column 8) Tj" in raw and b"PHerc0001" in raw
+    assert int(re.search(rb"/Count (\d+)", raw)[1]) == 1 + len(columns) and b"(Column 8) Tj" in raw and b"PHerc. 0001" in raw
     assert f"{len(columns)} columns of writing, one every 4.8 cm" in capsys.readouterr().out
 
 

@@ -170,6 +170,7 @@ A scroll was written in columns, side by side along one sheet. So its columns ar
 | In the output folder | What it holds |
 |---|---|
 | `book.pdf` | first the whole strip in rows, with the number of every column above it, then the columns, one on a page, 56 µm a pixel |
+| `index.html` | [the whole strip in your browser](#walk-along-it-in-your-browser), with the place of every letter in the scan. Its pictures are in the folder `browser` |
 | `pages/c001.jpg`, … | the same pages in full size, 19 µm a pixel |
 | `columns.csv` | from which turn to which every column runs, how wide it is, and how much of its papyrus was read on published surfaces, on others only, or by nobody |
 | `readings.csv` | every reading, the turns it lies on, and how much the book takes from it |
@@ -180,7 +181,23 @@ On the pages published readings lie on beige, your own on blue, and papyrus that
 
 - **How it finds the columns.** Where the ink begins after a blank strip from top to bottom, a column may begin. DETOUR looks for the distance at which such places follow each other most evenly along the strip, and for the most even row of them. A column that has not been read gets its place from its neighbours, and its number stands in thin type.
 - **If there is no such rhythm,** the command says so and gives every turn a page. It also cuts the strip into short pieces and joins them in random order, 40 times. If one of these has as even a row as the real strip, the row could be chance, and counts as none.
-- `--near` says how far from a turn a surface may lie and still count as lying on it (56 µm).
+
+| Option | What it does |
+|---|---|
+| `--papyrus` | shows the papyrus itself under the ink in the browser, and on the rolled scroll what the scan shows at that height. This reads the scan: about 250 MB and two minutes for 5.7 cm of PHerc. 0139 |
+| `--open 25` | the column at which the browser opens. Without it, the one of which most has been read |
+| `--note "…"` | a line about this scroll for the first page of the book and for *About this page* in the browser. It may be given several times |
+| `--near` | how far from a turn a surface may lie and still count as lying on it (56 µm) |
+
+### Walk along it in your browser
+
+Open `book/index.html`. It works from the disk, without a server and without the internet, and on any web server as it is. [This is the page of PHerc. 0139](https://let-the-dreamers-rise.github.io/detour/).
+
+- **Walk along the strip** by dragging it, with the arrow keys, the wheel, or two fingers. A drawing of the rolled scroll shows where on the roll you are. A click on one of its turns takes you there.
+- **Click on a letter,** and the page says on which turn it stands, how far below the top, whose reading it is, and where in the scan it lies: x, y and z in voxels of the scan, as VC3D and the surfaces in `strip/turns` count them. *Open in scan* shows that place of the public scan in [Neuroglancer](https://github.com/google/neuroglancer). *Copy link* gives an address that leads back to the letter.
+- **Take the ink away** with the slider. With `--papyrus` the bare papyrus stays, so you can see for yourself what the ink model had to go by.
+
+Nine in ten of the places that the page gives are within 0.02 mm of those in `strip/turns`.
 
 ## Find the axis alone
 

@@ -49,14 +49,19 @@ def places(length: int, step: int) -> list[int]:
     return [*range(0, max(length - SIDE, 0), step), max(length - SIDE, 0)]
 
 
+def nearby(values: np.ndarray, known: np.ndarray, wide: int) -> np.ndarray:
+    """For every pixel the mean of the values within `wide` pixels of it, those next to it counting most, where they are `known` (1, else 0)."""
+    total, count = (uniform_filter(uniform_filter(a, wide), wide) for a in (values * known, known))
+    return total / np.maximum(count, 1e-3)
+
+
 def drawn(ink: np.ndarray, papyrus: np.ndarray, there: np.ndarray, wide: int) -> np.ndarray:
     """The writing as a picture for people: ink in black on the papyrus as the scan shows it, white where there is no surface.
 
     The papyrus is as bright on average within every `wide` pixels, and plain where the scan holds nothing.
     """
     known, sheet = (there & (papyrus > BLANK)).astype(np.float32), papyrus.astype(np.float32)
-    total, count = (uniform_filter(uniform_filter(a, wide), wide) for a in (sheet * known, known))
-    away = (sheet - total / np.maximum(count, 1e-3)) * known
+    away = (sheet - nearby(sheet, known, wide)) * known
     tone = np.clip(0.62 + 0.17 * away / max(np.sqrt((away**2).sum() / max(known.sum(), 1)), 1), 0, 1)[..., None]
     black = np.clip((ink / 255.0 - 0.15) / 0.65, 0, 1)[..., None]
     black = 0.95 * black**2 * (3 - 2 * black)

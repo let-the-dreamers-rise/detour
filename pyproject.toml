@@ -29,4 +29,4 @@ detour-book = "detour.book:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-detour = ["data/*.npz"]
+detour = ["data/*"]

@@ -16,8 +16,8 @@ import sys
 import numpy as np
 from numba import njit
 
-from detour.book import FINE, MANY, Reading, Strip, numbered_turns
 from detour.columns import SLACK, STIFF, beginnings, find_columns, rhythm
+from detour.strip import FINE, MANY, Reading, Strip, numbered_turns
 from detour.where import finished
 
 TRIES = 40  # random orders of the turns

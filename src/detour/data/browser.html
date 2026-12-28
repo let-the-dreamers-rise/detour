@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A scroll</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A Herculaneum scroll laid flat: walk along the papyrus, and find every letter in the CT scan of the rolled scroll.">
+<meta name="theme-color" content="#141517">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='27' fill='%23ecdcbc'/%3E%3Cpath d='M59.6 59.1C59.7 61.0 60.7 63.0 59.9 64.8C59.1 66.5 56.9 68.8 54.9 69.5C52.9 70.3 49.8 70.1 47.7 69.2C45.6 68.3 43.4 66.2 42.2 64.2C41.0 62.2 40.4 59.3 40.5 56.9C40.6 54.5 41.5 51.8 42.8 49.7C44.1 47.7 46.1 45.7 48.2 44.5C50.4 43.2 53.0 42.4 55.5 42.2C58.0 42.0 60.7 42.3 63.1 43.2C65.5 44.0 67.8 45.4 69.7 47.1C71.6 48.8 73.2 51.0 74.3 53.2C75.4 55.5 76.2 58.1 76.4 60.6C76.7 63.1 76.4 65.9 75.8 68.3C75.2 70.8 74.0 73.2 72.6 75.4C71.2 77.5 69.4 79.4 67.4 81.0C65.4 82.6 63.0 83.9 60.6 84.7C58.2 85.6 55.5 86.1 53.0 86.2C50.4 86.3 47.8 86.0 45.3 85.4C42.8 84.7 40.3 83.7 38.1 82.4C35.9 81.1 33.9 79.4 32.1 77.5C30.4 75.6 28.8 73.4 27.6 71.2C26.5 68.9 25.6 66.3 25.0 63.8C24.5 61.3 24.3 58.7 24.4 56.1C24.5 53.5 25.0 50.9 25.8 48.4C26.5 46.0 27.7 43.6 29.0 41.4C30.4 39.2 32.0 37.1 33.9 35.3C35.7 33.5 37.9 31.9 40.1 30.6C42.3 29.3 44.8 28.2 47.2 27.5C49.7 26.7 52.3 26.3 54.9 26.1C57.4 25.9 60.2 26.6 62.5 26.1C64.8 25.7 66.6 24.5 68.8 23.4C70.9 22.4 73.0 20.4 75.3 19.7C77.7 19.0 80.5 18.8 82.9 19.2C85.3 19.7 87.9 20.8 89.8 22.4C91.7 23.9 93.4 26.1 94.4 28.4C95.3 30.6 95.8 33.4 95.6 35.9C95.4 38.3 94.0 40.8 93.2 43.1C92.5 45.3 91.1 47.2 90.9 49.5C90.7 51.9 91.9 54.4 92.1 57.0C92.4 59.5 92.7 62.2 92.5 64.7C92.4 67.3 92.0 70.0 91.3 72.5C90.7 75.0 89.7 77.4 88.6 79.8C87.4 82.1 86.0 84.3 84.5 86.4C82.9 88.4 81.1 90.4 79.1 92.1C77.2 93.8 75.0 95.4 72.8 96.7C70.6 98.0 67.6 99.2 65.9 99.9C64.1 100.6 63.5 100.7 62.4 101.1' fill='none' stroke='%231d1a16' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='80.0' cy='34.5' r='6.4' fill='%23e4572e'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --table: #141517; --raised: #1f2124; --line: #35383d; --text: #efebe2; --quiet: #aeaaa1; --here: #ff7b47;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --high: 2.25rem;
+  accent-color: var(--here);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  display: grid; overflow: hidden; height: 100dvh; grid: "head head" auto "strip side" minmax(0, 1fr) "tools side" auto "map map" auto / minmax(0, 1fr) 21.5rem;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--table); color: var(--text); font: 0.875rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+header { grid-area: head; display: flex; align-items: baseline; gap: 0.25rem 1.5rem; padding: 1rem 1.5rem 0.75rem; }
+h1 { font: 400 1.75rem/1.1 var(--serif); white-space: nowrap; }
+header p { flex: 1; color: var(--quiet); text-wrap: pretty; }
+main { grid-area: strip; position: relative; min-height: 0; }
+.opening aside { overflow: visible; }
+.opening aside > :not(#roll) { opacity: 0; }
+aside { grid-area: side; display: flex; flex-direction: column; gap: 1rem; padding: 0 1.5rem 0.5rem 1rem; overflow: auto; scrollbar-width: thin; }
+#tools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.5rem; padding: 0.25rem 1.5rem 0.5rem; }
+#map { grid-area: map; padding: 0.25rem 1.5rem 1rem; }
+canvas { display: block; width: 100%; height: 100%; }
+#table { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#table.held { cursor: grabbing; }
+#roll { position: relative; z-index: 1; flex: none; width: 100%; height: auto; aspect-ratio: 1; cursor: pointer; touch-action: manipulation; transform-origin: 0 0; }
+#whole { height: 2.75rem; cursor: pointer; touch-action: none; }
+
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; min-height: var(--high); min-width: var(--high); padding: 0 0.75em;
+  border: 1px solid var(--line); border-radius: 0.5rem; background: var(--raised); color: inherit; white-space: nowrap; font: inherit; text-decoration: none; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+}
+@media (hover: hover) { button:hover, .button:hover { background: #2a2d31; border-color: #5a5e66; } }
+button:active, .button:active { transform: scale(0.96); background: #34383d; }
+button[aria-pressed="true"] { border-color: var(--here); color: var(--here); }
+button[disabled] { opacity: 0.4; cursor: default; }
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 3px solid var(--here); outline-offset: 2px; }
+#table:focus-visible, #whole:focus-visible { outline-offset: -3px; }
+.group { display: flex; align-items: center; gap: 0.375rem; }
+#page { min-width: 9.5rem; text-align: center; font: 1.125rem/1 var(--serif); }
+#ink { width: 6.5rem; height: var(--high); cursor: pointer; }
+label { display: flex; align-items: center; gap: 0.6rem; color: var(--quiet); }
+
+.caption { color: var(--quiet); font-size: 0.8125rem; margin-top: -0.5rem; text-wrap: pretty; }
+h2 { font: 400 1.25rem/1.2 var(--serif); }
+#place { display: grid; gap: 0.375rem; }
+#place p { color: var(--quiet); text-wrap: pretty; }
+#scan { font-variant-numeric: tabular-nums; color: var(--text); }
+#does { flex-wrap: wrap; margin-top: -0.35rem; }
+#does button, #does a { padding: 0 0.6em; }
+.copy { position: relative; }
+.tip { position: absolute; left: 50%; bottom: calc(100% + 0.35rem); translate: -50% 0; padding: 0.2rem 0.5rem; border-radius: 0.35rem; background: var(--text); color: var(--table); font-size: 0.75rem; white-space: nowrap; pointer-events: none; transition: opacity 0.2s; }
+.tip:empty { opacity: 0; }
+#kinds { list-style: none; padding: 0; display: grid; gap: 0.375rem; }
+#kinds button { width: 100%; justify-content: flex-start; padding: 0.3rem 0.75em; text-align: left; white-space: normal; line-height: 1.3; }
+#kinds i { flex: none; width: 0.9rem; height: 0.9rem; border-radius: 0.2rem; }
+#kinds b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.short { display: none; }
+
+dialog { width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0 1.5rem 1.5rem; overflow: auto; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--raised); color: var(--text); font-size: 0.9375rem; }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog h3 { font-size: 0.9375rem; margin: 1.1rem 0 0.3rem; }
+dialog p, dialog dl, dialog ul { color: #d6d2c8; text-wrap: pretty; }
+dialog ul { padding-left: 1.1rem; }
+dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1rem; }
+dialog dd { margin: 0; }
+dialog form { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 1rem 0 0.75rem; background: var(--raised); }
+#hint { position: absolute; left: 1.5rem; bottom: 0.35rem; color: var(--quiet); font-size: 0.8125rem; pointer-events: none; transition: opacity 0.4s; }
+.opening #hint { opacity: 0; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+noscript { grid-area: strip; padding: 2rem; }
+
+@media (pointer: coarse) { :root { --high: 2.75rem; } }
+@media (max-width: 760px) and (min-height: 481px) {
+  body { grid: "head" auto "strip" minmax(0, 1fr) "tools" auto "side" auto "map" auto / minmax(0, 1fr); }
+  header { flex-wrap: wrap; align-items: center; padding: 0.6rem 1rem 0.4rem; }
+  h1 { flex: 1; font-size: 1.5rem; }
+  header p { flex: 1 0 100%; order: 3; font-size: 0.8125rem; line-height: 1.35; }
+  #tools { justify-content: space-between; gap: 0.35rem; padding: 0.25rem 0.75rem; }
+  #page { min-width: 6.5rem; font-size: 1rem; }
+  #fit { display: none; }
+  aside { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.4rem 0.9rem; align-items: start; padding: 0.35rem 1rem 0; overflow: visible; }
+  aside .caption, .long { display: none; }
+  .short { display: inline; }
+  h2 { font-size: 1.125rem; }
+  #place { gap: 0.15rem; min-height: 9rem; align-content: start; font-size: 0.8125rem; }
+  #does, #kinds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; margin: 0; }
+  #does button, #does a { width: 100%; }
+  #kinds button { height: 100%; padding: 0.2rem 0.5rem; font-size: 0.75rem; }
+  #kinds b { display: block; }
+  #map { padding: 0.4rem 1rem 0.6rem; }
+  #hint { left: 1rem; }
+}
+@media (max-width: 760px) and (min-height: 481px) and (max-height: 700px) {
+  header p, #kinds { display: none; }
+  aside { grid-template-columns: 6.5rem minmax(0, 1fr); }
+  #place { min-height: 6.5rem; }
+}
+@media (max-width: 359px) and (min-height: 481px) { #page { min-width: 5.5rem; font-size: 0.8125rem; } }
+@media (max-height: 480px) {
+  body { grid-template-columns: minmax(0, 1fr) 13.5rem; }
+  header { justify-content: space-between; align-items: center; padding: 0.4rem 1rem 0.3rem; }
+  header p, #kinds, #inkiness, #fit, #cut { display: none; }
+  #tools { flex-wrap: nowrap; gap: 0.75rem; padding: 0.2rem 1rem; }
+  #page { min-width: 5.5rem; font-size: 0.8125rem; }
+  aside { gap: 0.4rem; padding: 0 1rem 0.25rem 0.75rem; font-size: 0.8125rem; }
+  h2 { font-size: 1.0625rem; }
+  #roll { width: 6.5rem; }
+  #does { margin: 0; }
+  #map { padding: 0 1rem 0.4rem; }
+  #hint { left: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="name"></h1>
+  <p id="says"></p>
+  <button type="button" id="ask">About this page</button>
+</header>
+<main>
+  <div id="table" tabindex="0" role="application" aria-label="The strip of papyrus" aria-describedby="keys"><canvas id="strip"></canvas></div>
+  <p id="keys" class="unseen">Arrow keys walk along the strip, Page Up and Page Down go to the page before and after, plus and minus zoom, Enter marks the middle, Escape takes the mark away.</p>
+  <p id="told" class="unseen" role="status"></p>
+  <p id="hint">Loading the papyrus…</p>
+</main>
+<div id="tools" role="toolbar" aria-label="Walk along the strip">
+  <div class="group">
+    <button type="button" id="back" aria-label="Page before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <output id="page" for="back on"></output>
+    <button type="button" id="on" aria-label="Page after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="group">
+    <button type="button" id="smaller" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button type="button" id="larger" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button type="button" id="fit">Whole height</button>
+  </div>
+  <button type="button" id="walk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z"/></svg>Walk</button>
+  <label id="inkiness">Ink <input type="range" id="ink" min="0" max="100" value="100"></label>
+</div>
+<aside>
+  <canvas id="roll" role="img" aria-label="The rolled scroll, cut across, with the part of the papyrus that the strip shows lit up"></canvas>
+  <p class="caption" id="cut"></p>
+  <section id="place">
+    <h2 id="where"></h2>
+    <p id="along"></p>
+    <p id="who"></p>
+    <p id="scan"></p>
+  </section>
+  <div id="does" class="group">
+    <span class="copy"><button type="button" id="copy-place" aria-label="Copy place in the scan">Copy place</button><span class="tip" role="status"></span></span>
+    <span class="copy"><button type="button" id="copy-link">Copy link</button><span class="tip" role="status"></span></span>
+    <a class="button" id="open" target="_blank" rel="noopener">Open in scan</a>
+  </div>
+  <ul id="kinds"></ul>
+</aside>
+<nav id="map" aria-label="The whole strip"><canvas id="whole" tabindex="0" role="slider" aria-label="Place along the strip" aria-valuemin="0"></canvas></nav>
+<dialog id="about" aria-labelledby="about-name">
+  <form method="dialog"><h2 id="about-name">What you see</h2><button>Close</button></form>
+  <p>A papyrus scroll is one long sheet, rolled up. This page shows it laid flat again, every turn of the roll beside the next, in the order in which it was read. Nobody has opened the scroll: the papyrus was found in a CT scan of it.</p>
+  <h3>The ink</h3>
+  <p>The eye does not see this ink in the scan. Computer models find it, and they can be wrong. The slider "Ink" takes it away and leaves the bare papyrus.</p>
+  <h3>The colours</h3>
+  <ul id="meaning"></ul>
+  <h3>Every letter has an address</h3>
+  <p>Click on a letter, and the page names its place in the scan, shows it in the rolled scroll, and makes a link that leads back to it.</p>
+  <h3>Keys</h3>
+  <dl><dt>← →</dt><dd>walk along the strip</dd><dt>Page Up, Page Down</dt><dd>page before, page after</dd><dt>+ −</dt><dd>zoom</dd><dt>0</dt><dd>show the whole height</dd><dt>Enter, Escape</dt><dd>mark the middle, take the mark away</dd></dl>
+  <h3>This scroll</h3>
+  <div id="notes"></div>
+</dialog>
+<noscript>This page draws the scroll with JavaScript, which is turned off in your browser.</noscript>
+<script src="browser/strip.js"></script>
+<script>
+"use strict";
+const S = SCROLL, $ = (id) => document.getElementById(id), limit = (v, low, high) => Math.max(low, Math.min(v, high));
+const TABLE = "#141517", MOUNT = "#35383d", TEXT = "#efebe2", QUIET = "#aeaaa1", HERE = "#ff7b47", SERIF = getComputedStyle(document.documentElement).getPropertyValue("--serif");
+const LAYERS = S.papyrus ? ["readers", "papyrus", "ink"] : ["readers", "ink"], SIZES = 3;
+const PAINT = S.colours.map((colour) => `rgb(${colour})`), KINDS = [
+  { colour: "Grey", long: "that nobody has read", short: "unread", means: "papyrus that nobody has read" },
+  { colour: "Light brown", long: "read on published layers", short: "published", means: "read on a surface that is published" },
+  { colour: "Blue", long: "read, in no published layer", short: "unpublished", means: "read, but in no published surface" },
+];
+const calm = matchMedia("(prefers-reduced-motion: reduce)"), hovers = matchMedia("(hover: hover)");
+
+// What the page knows of the strip. Places on it are given in points: x along it, y down.
+const [DOWN, ALONG] = S.shape, FEW = Math.max(Math.round(16 / S.nodes), 1);  // of the nodes one in FEW is drawn in the rolled scroll
+let across = null;  // x and y of every node in the scan, in grains. Nothing is drawn before they are there
+const [ROWS] = S.cells, whose = new Uint16Array(S.cells[0] * S.cells[1]);
+for (let i = 0, at = 0; i < S.whose.length; i += 2) whose.fill(S.whose[i], at, (at += S.whose[i + 1]));
+
+/** Reads what `packed` in browser.py wrote: the last step there is undone first. */
+async function unpacked(text) {
+  const letters = atob(text), bytes = new Uint8Array(letters.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = letters.charCodeAt(i);
+  const raw = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const n = raw.length / 2, row = 2 * ALONG, out = new Uint16Array(n);
+  for (let i = 0; i < n; i++) { const folded = raw[i] | (raw[n + i] << 8); out[i] = ((folded >>> 1) ^ -(folded & 1)) + (i < row ? 0 : out[i - row]); }
+  for (const _ of [1, 2]) for (let i = 0; i < n; i++) if (i % row > 1) out[i] += out[i - 2];
+  return out;
+}
+
+function inScan(x, y) {
+  const i = limit(Math.floor(y / S.nodes), 0, DOWN - 2), j = limit(Math.floor(x / S.nodes), 0, ALONG - 2), s = y / S.nodes - i, t = x / S.nodes - j;
+  const node = (r, c) => across.subarray(2 * (r * ALONG + c), 2 * (r * ALONG + c) + 2), [a, b, c, d] = [node(i, j), node(i, j + 1), node(i + 1, j), node(i + 1, j + 1)];
+  if ([a, b, c, d].some((one) => !one[0] && !one[1])) return null;
+  return [...[0, 1].map((k) => S.grain * ((1 - s) * ((1 - t) * a[k] + t * b[k]) + s * ((1 - t) * c[k] + t * d[k]))), S.height + S.step * y];
+}
+const reading = (x, y) => x < 0 || y < 0 || x >= S.points || y >= S.rows ? 0 : whose[limit(Math.floor(x / S.cell), 0, S.cells[1] - 1) * ROWS + limit(Math.floor(y / S.cell), 0, ROWS - 1)];
+const kindOf = (one) => (one < 2 ? one : S.readings[one - 2][1] ? 2 : 3);  // 0 no papyrus, 1 to 3 as in KINDS
+const turnEnd = (k) => (k + 1 < S.turns.length ? S.turns[k + 1][1] : S.points);
+function turnAt(x) {
+  const k = limit(S.turns.findLastIndex(([, left]) => left <= x), 0, S.turns.length - 1), [number, left] = S.turns[k];
+  return number + 1 - (x - left) / (turnEnd(k) - left);
+}
+function pointOf(turn) {
+  const k = S.turns.findIndex(([number]) => number === Math.ceil(turn) - 1);
+  return k < 0 ? null : S.turns[k][1] + (S.turns[k][0] + 1 - turn) * (turnEnd(k) - S.turns[k][1]);
+}
+const pageAt = (x) => limit(S.pages.findLastIndex(([, left]) => left <= x), 0, S.pages.length - 1);
+const title = (k) => `${S.columns ? "Column" : "Turn"} ${S.pages[k][0]}`;
+
+// The pictures are loaded when they are needed. Of the finer ones those used last are kept, more than are ever in sight, and the coarsest ones always.
+const held = new Map();
+let kept = 45;
+function picture(name, ending) {
+  let image = held.get(name);
+  if (!image) {
+    image = new Image();
+    image.onload = image.onerror = () => redraw();
+    image.src = `browser/${name}.${ending}`;
+    const old = [...held.keys()].filter((one) => /^[a-z]+[01]-/.test(one));
+    if (old.length >= kept) held.delete(old[0]);
+  }
+  held.delete(name);
+  held.set(name, image);
+  return image.complete && image.naturalWidth ? image : null;
+}
+const strip = (layer, size, k) => picture(`${layer}${size}-${String(k).padStart(3, "0")}`, layer === "readers" ? "png" : "webp");
+
+/** Draws a stretch of the strip on a board that is lighter than ink, so that a hole does not look like a letter. X and Y say where its points lie
+ * on the canvas, in whole pixels, so that no seam shows between two parts. */
+function lay(c, size, from, to, X, Y) {
+  const wide = S.tile * 4 ** size;
+  c.fillStyle = MOUNT;
+  c.fillRect(X(0), Y(0), X(S.points) - X(0), Y(S.rows) - Y(0));
+  for (const layer of LAYERS) {
+    c.globalCompositeOperation = layer === "readers" ? "source-over" : "multiply";
+    c.globalAlpha = layer === "ink" ? inkiness : 1;
+    for (let k = Math.max(Math.floor(from / wide), 0); k * wide < Math.min(to, S.points); k++) {
+      const left = k * wide, right = Math.min(left + wide, S.points);
+      for (let z = size; z < SIZES; z++) {
+        const image = strip(layer, z, Math.floor(left / (S.tile * 4 ** z))), dense = S.pixels[layer][z];
+        if (!image) continue;
+        c.drawImage(image, (left % (S.tile * 4 ** z)) * dense, 0, (right - left) * dense, S.rows * dense, X(left), Y(0), X(right) - X(left), Y(S.rows) - Y(0));
+        break;
+      }
+    }
+  }
+  c.globalCompositeOperation = "source-over";
+  c.globalAlpha = 1;
+}
+
+// What is shown: the point in the middle and the pixels for every point; the place under the pointer and the one that is marked.
+const view = { x: 0, y: S.rows / 2, scale: 1 }, stage = $("strip"), table = $("table"), rollView = $("roll"), map = $("whole");
+let size = { w: 1, h: 1 }, dots = 1, inkiness = 1, hover = null, mark = null, shown = 1, lit = 1, asked = false, base = null, mapBase = null;
+const touched = () => { $("hint").style.opacity = 0; };
+const redraw = () => { if (!asked) { asked = true; requestAnimationFrame(() => { asked = false; draw(); }); } };
+
+const lowest = () => Math.min(Math.max(120 / S.rows, size.w / S.points), highest()), highest = () => 3.5;
+const wholeHeight = () => limit(Math.min((size.h - 92) / S.rows, (size.w - 24) / pageWidth), lowest(), highest());
+const widths = S.pages.map(([, left, right]) => right - left).sort((a, b) => a - b), pageWidth = widths[widths.length >> 1];
+function settle() {
+  view.scale = limit(view.scale, lowest(), highest());
+  const half = [size.w / 2 / view.scale, size.h / 2 / view.scale], edge = [24 / view.scale, 46 / view.scale];
+  view.x = 2 * half[0] > S.points + 2 * edge[0] ? S.points / 2 : limit(view.x, half[0] - edge[0], S.points - half[0] + edge[0]);
+  view.y = 2 * half[1] > S.rows + 2 * edge[1] ? S.rows / 2 : limit(view.y, half[1] - edge[1], S.rows - half[1] + edge[1]);
+}
+const toScreen = (x, y) => [(x - view.x) * view.scale + size.w / 2, (y - view.y) * view.scale + size.h / 2];
+const toStrip = (px, py) => [(px - size.w / 2) / view.scale + view.x, (py - size.h / 2) / view.scale + view.y];
+const span = () => [toStrip(0, 0)[0], toStrip(size.w, 0)[0]];
+
+function draw() {
+  if (!across || !size.w) return;
+  settle();
+  const c = stage.getContext("2d"), scale = view.scale * dots, [from, to] = span();
+  const X = (x) => Math.round((x - view.x) * scale + stage.width / 2), Y = (y) => Math.round((y - view.y) * scale + stage.height / 2);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.imageSmoothingQuality = "high";
+  c.fillStyle = TABLE;
+  c.fillRect(0, 0, stage.width, stage.height);
+  c.save();
+  if (shown < 1) {
+    c.beginPath();
+    c.rect(0, 0, stage.width * shown, stage.height);
+    c.clip();
+  }
+  const fine = S.pixels.ink.findLastIndex((dense) => dense >= 0.8 * scale);
+  kept = Math.max(45, 3 * LAYERS.length * ((to - from) / S.tile / 4 ** Math.max(fine, 0) + 4));
+  lay(c, Math.max(fine, 0), from, to, X, Y);
+  if (fine <= 0) for (const k of [Math.floor(from / S.tile) - 1, Math.floor(to / S.tile) + 1]) if (k >= 0 && k * S.tile < S.points) for (const layer of LAYERS) strip(layer, 0, k);
+  c.setTransform(dots, 0, 0, dots, 0, 0);
+  letter(c, from, to);
+  c.restore();
+  c.setTransform(dots, 0, 0, dots, 0, 0);
+  const at = mark || hover;
+  if (at) ring(c, ...toScreen(...at), 11);
+  else if (!hovers.matches) { c.lineWidth = 2; c.strokeStyle = HERE; c.beginPath(); c.arc(size.w / 2, size.h / 2, 5, 0, 7); c.stroke(); }
+  drawRoll();
+  drawMap();
+  tell();
+}
+
+function ring(c, x, y, r) {
+  c.lineWidth = 5; c.strokeStyle = "rgb(0 0 0 / 0.55)";
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
+  c.lineWidth = 2.5; c.strokeStyle = HERE; c.stroke();
+}
+
+/** The numbers of the columns above the strip, those of the turns below it, and a centimetre. */
+function letter(c, from, to) {
+  const top = toScreen(0, 0)[1], bottom = toScreen(0, S.rows)[1];
+  const write = (text, x, y, colour) => { c.lineWidth = 4; c.lineJoin = "round"; c.strokeStyle = TABLE; c.strokeText(text, x, y); c.fillStyle = colour; c.fillText(text, x, y); };  // readable on papyrus too
+  c.textBaseline = "alphabetic"; c.textAlign = "left";
+  for (const [number, left, right] of S.pages) {
+    if (right < from || left > to) continue;
+    const x = toScreen(left + (S.columns ? 53 : 0), 0)[0], room = (right - left) * view.scale;
+    c.font = `${room > 200 ? 20 : 15}px ${SERIF}`;
+    if (room > 26) write(room > 200 ? `${S.columns ? "Column" : "Turn"} ${number}` : number, x, Math.max(top - 14, 22), TEXT);
+  }
+  c.font = "12px system-ui, sans-serif";
+  const y = Math.min(bottom + 8, size.h - 30);
+  if (S.columns) S.turns.forEach(([number, left], k) => {
+    const x = Math.round(toScreen(left, 0)[0]) + 1, room = (turnEnd(k) - left) * view.scale;
+    if (turnEnd(k) < from || left > to || room < 16) return;
+    c.fillStyle = TABLE; c.fillRect(x - 2, y - 1, 3, 16); c.fillStyle = QUIET; c.fillRect(x - 1, y, 1, 14);
+    if (room > 52) write(`turn ${number}`, x + 5, y + 11, QUIET);
+  });
+  const centimetre = (10 / S.mm) * view.scale, x = size.w - 20 - centimetre;
+  c.fillStyle = TABLE; c.fillRect(x - 8, size.h - 24, centimetre + 16, 24);
+  c.fillStyle = TEXT; c.fillRect(x, size.h - 6, centimetre, 2);
+  c.textAlign = "center"; c.fillText("1 cm", x + centimetre / 2, size.h - 11);
+}
+
+// The rolled scroll: a cut through the scan at the height of the pointer, or of the middle, with the strip drawn in it.
+let edges = S.edges, place = null, kind = null, showing = null;  // what of the scan the cut shows; where a node of the strip lies in it, and who has read it there
+function around() {
+  const out = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < across.length; k += 2) if (across[k] || across[k + 1]) for (const i of [0, 1]) { out[i] = Math.min(out[i], S.grain * across[k + i]); out[i + 2] = Math.max(out[i + 2], S.grain * across[k + i]); }
+  const rim = 0.06 * (out[2] - out[0]);
+  return [out[0] - rim, out[1] - rim, out[2] + rim, out[3] + rim];
+}
+function heightShown() { return limit((mark || hover || [0, view.y])[1], 0, S.rows - 1); }
+function drawRoll() {
+  const wide = rollView.width, c = rollView.getContext("2d"), row = limit(FEW * Math.round(heightShown() / S.nodes / FEW), 0, DOWN - 1);
+  const by = wide / Math.max(edges[2] - edges[0], edges[3] - edges[1]), off = [(edges[0] + edges[2] - wide / by) / 2, (edges[1] + edges[3] - wide / by) / 2];
+  place = (j) => { const k = 2 * (row * ALONG + j); return across[k] || across[k + 1] ? [(S.grain * across[k] - off[0]) * by, (S.grain * across[k + 1] - off[1]) * by] : null; };
+  kind = (j) => kindOf(reading(j * S.nodes, row * S.nodes));
+  let cut = null;
+  if (S.cuts) {
+    const z = S.height + S.step * row * S.nodes, k = S.cuts.reduce((best, one, n) => (Math.abs(one - z) < Math.abs(S.cuts[best] - z) ? n : best), 0);
+    cut = picture(`cut-${String(k).padStart(3, "0")}`, "webp") || showing;
+    showing = cut;
+  }
+  if (!base || base.row !== row || base.cut !== cut || base.canvas.width !== wide) {
+    base = { row, cut, canvas: Object.assign(document.createElement("canvas"), { width: wide, height: wide }) };
+    const b = base.canvas.getContext("2d");
+    b.fillStyle = TABLE; b.fillRect(0, 0, wide, wide);
+    if (cut) {
+      b.imageSmoothingQuality = "high"; b.globalCompositeOperation = "lighten"; b.globalAlpha = 0.72;
+      b.drawImage(cut, (edges[0] - off[0]) * by, (edges[1] - off[1]) * by, (edges[2] - edges[0]) * by, (edges[3] - edges[1]) * by);
+      b.globalCompositeOperation = "source-over"; b.globalAlpha = 1;
+    }
+    winding(b, ALONG - 1);
+  }
+  c.drawImage(base.canvas, 0, 0);
+  if (lit < 1) {
+    const head = Math.round(lit * (ALONG - 1));
+    c.fillStyle = "rgb(20 21 23 / 0.6)"; c.fillRect(0, 0, wide, wide);
+    winding(c, head);
+    if (place(head)) ring(c, ...place(head), wide / 70);
+    return;
+  }
+  const [from, to] = span().map((x) => limit(x / S.nodes, 0, ALONG - 1)), there = (j) => kind(j) > 0;
+  trace(c, Math.floor(from), Math.ceil(to), "rgb(0 0 0 / 0.6)", wide / 55, there, 8);
+  trace(c, Math.floor(from), Math.ceil(to), HERE, wide / 95, there, 8);
+  const at = mark || hover, spot = at && inScan(...at);
+  if (spot) ring(c, (spot[0] - off[0]) * by, (spot[1] - off[1]) * by, wide / 44);
+}
+/** Draws the strip as it lies in the roll, from its outer end to a place, in the colours of those who have read it. */
+function winding(c, last) {
+  for (const one of [1, 2, 3]) trace(c, 0, last, PAINT[one - 1], Math.max(c.canvas.width / 330, 1), (j) => kind(j) === one, 0);
+}
+/** Draws a line through one in FEW of the places, where they are wanted. It ends where more than a few in a row are not. */
+function trace(c, first, last, colour, wide, wanted, few) {
+  c.beginPath(); c.lineWidth = wide; c.lineJoin = c.lineCap = "round"; c.strokeStyle = colour;
+  let missed = Infinity;
+  for (let j = first; j <= last; j += FEW) {
+    const at = wanted(j) ? place(j) : null;
+    if (at) missed > few ? c.moveTo(...at) : c.lineTo(...at);
+    missed = at ? 0 : missed + 1;
+  }
+  c.stroke();
+}
+
+function drawMap() {
+  const c = map.getContext("2d"), top = 17 * dots, high = map.height - top - 3 * dots, X = (x) => Math.round((x / S.points) * map.width), done = LAYERS.every((layer) => coarse(layer).every(Boolean));
+  if (!mapBase || mapBase.canvas.width !== map.width || mapBase.ink !== inkiness || !mapBase.done) {
+    mapBase = { ink: inkiness, done, canvas: Object.assign(document.createElement("canvas"), { width: map.width, height: map.height }) };
+    const b = mapBase.canvas.getContext("2d");
+    b.imageSmoothingQuality = "high"; b.fillStyle = TABLE; b.fillRect(0, 0, map.width, map.height);
+    lay(b, SIZES - 1, 0, S.points, X, (y) => Math.round(top + (y / S.rows) * high));
+    b.font = `${11 * dots}px system-ui, sans-serif`; b.fillStyle = QUIET; b.textAlign = "center";
+    const every = [1, 5, 10, 20].find((n) => (map.width / S.pages.length) * n > 26 * dots) || 50;
+    for (const [number, left] of S.pages) if (number % every === 0 || (every > 1 && number === 1)) b.fillText(number, limit(X(left + 53), 8 * dots, map.width - 10 * dots), 11 * dots);
+  }
+  c.drawImage(mapBase.canvas, 0, 0);
+  const [from, to] = span().map((x) => limit(X(x), 0, map.width)), wide = Math.max(to - from, 6 * dots);
+  c.fillStyle = "rgb(20 21 23 / 0.4)"; c.fillRect(0, top, from, high); c.fillRect(from + wide, top, map.width, high);
+  c.strokeStyle = HERE; c.lineWidth = 2 * dots; c.strokeRect(limit(from, dots, map.width - wide - dots), top - 1.5 * dots, wide, high + 3 * dots);
+}
+const coarse = (layer) => Array.from({ length: Math.ceil(S.points / (S.tile * 4 ** (SIZES - 1))) }, (_, k) => strip(layer, SIZES - 1, k));
+
+// The words beside the pictures.
+const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+const round = (value, digits = 0) => value.toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+function tell() {
+  const [x, y] = mark || hover || [view.x, view.y], k = pageAt(x), inside = x >= 0 && x <= S.points && y >= 0 && y <= S.rows, one = inside ? reading(x, y) : 0, there = one ? inScan(x, y) : null;
+  say("where", `${title(k)}${S.columns ? `, turn ${turnAt(limit(x, 0, S.points)).toFixed(2)}` : ""}`);
+  say("along", `${round(limit(y, 0, S.rows) * S.mm, 1)} mm from the upper edge, ${round(limit(x, 0, S.points) * S.mm / 10, 1)} cm from the outer end`);
+  say("who", one === 0 ? "No papyrus here." : one === 1 ? "Nobody has read this papyrus." : `Read on ${S.readings[one - 2][0]}${S.readings[one - 2][1] ? "." : ", in no published layer."}`);
+  say("scan", there ? `In the scan: x ${round(there[0])}, y ${round(there[1])}, z ${round(there[2])}` : "");
+  for (const id of ["copy-place", "copy-link"]) $(id).disabled = !there;
+  $("open").hidden = !S.scan || !there;
+  if (S.scan && there) $("open").href = viewer(there);
+  say("cut", `The rolled scroll${S.cuts ? " in the scan" : ""}, ${round(heightShown() * S.mm)} mm from the upper edge. Lit up is what the strip shows.`);
+  const now = pageAt(view.x);
+  say("page", `${title(now)}${S.columns ? ` of ${S.pages.length}` : ""}`);
+  $("back").disabled = now === 0; $("on").disabled = now === S.pages.length - 1;
+  map.setAttribute("aria-valuenow", Math.round(view.x * S.mm / 10));
+  map.setAttribute("aria-valuetext", `${title(now)}, ${Math.round(view.x * S.mm / 10)} cm from the outer end`);
+}
+
+/** The address at which Neuroglancer shows this place in the scan. */
+function viewer([x, y, z]) {
+  const at = [x, y, z].map(Math.round), dimensions = { x: [1, ""], y: [1, ""], z: [1, ""] };
+  const layers = [
+    { type: "image", name: S.name, source: `zarr2://${S.scan}`, shader: "#uicontrol invlerp normalized\nvoid main() { emitGrayscale(normalized()); }" },
+    { type: "annotation", name: "the letter", source: { url: "local://annotations", transform: { outputDimensions: dimensions } }, annotationColor: HERE, annotations: [{ type: "point", id: "letter", point: at }] },
+  ];
+  return `https://neuroglancer-demo.appspot.com/#!${encodeURIComponent(JSON.stringify({ dimensions, position: at, crossSectionScale: 10 / S.um, layers, layout: "xy" }))}`;
+}
+
+// Moving. Whatever the reader does ends a walk, a flight and the opening.
+let flight = 0;
+function stop() {
+  flight++;
+  $("walk").ariaPressed = "false";
+  if (!document.body.classList.contains("opening")) return;
+  document.body.classList.remove("opening");
+  shown = lit = 1; rollView.style.transform = "";
+  measure();
+}
+function run(frame) {
+  const mine = ++flight, begin = performance.now();
+  requestAnimationFrame(function step(now) { if (mine === flight && frame(Math.max(now - begin, 0)) !== false) requestAnimationFrame(step); });
+}
+const ease = (t) => 1 - (1 - limit(t, 0, 1)) ** 3;
+function go(x, y = view.y, scale = view.scale, ms = 650) {
+  stop();
+  const from = { ...view }, by = calm.matches ? 1 : ms;
+  run((t) => {
+    const p = ease(t / by);
+    view.scale = from.scale * (scale / from.scale) ** p; view.x = from.x + (x - from.x) * p; view.y = from.y + (y - from.y) * p;
+    draw();
+    return t < by;
+  });
+}
+function zoom(by, px = size.w / 2, py = size.h / 2) {
+  const [x, y] = toStrip(px, py);
+  view.scale = limit(view.scale * by, lowest(), highest());
+  view.x = x - (px - size.w / 2) / view.scale; view.y = y - (py - size.h / 2) / view.scale;
+  redraw();
+}
+let told = 0;
+const announce = (text) => { clearTimeout(told); told = setTimeout(() => say("told", text), 300); };
+function toPage(k) { k = limit(k, 0, S.pages.length - 1); go((S.pages[k][1] + S.pages[k][2]) / 2); announce(title(k)); }
+function pin(at) {
+  mark = at && reading(...at) ? at : null;
+  try { history.replaceState(null, "", mark ? `#${turnAt(mark[0]).toFixed(4)},${(mark[1] * S.mm).toFixed(1)}` : location.pathname + location.search); } catch { /* the address stays as it is */ }
+  if (mark) announce(`Marked: ${$("where").textContent}`);
+  redraw();
+}
+function fromAddress() {
+  const [, turn, mm] = location.hash.match(/^#([\d.]+),([\d.]+)$/) || [], x = turn ? pointOf(Number(turn)) : null;
+  return x === null ? null : [limit(x, 0, S.points), limit(Number(mm) / S.mm, 0, S.rows)];
+}
+
+// The pointer on the strip: one drags, two zoom, a short touch marks.
+const down = new Map();
+let moved = 0, speed = [0, 0], last = 0;
+const at = (e) => { const box = stage.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
+table.addEventListener("pointerdown", (e) => {
+  if (e.button) return;
+  stop(); touched();
+  table.setPointerCapture(e.pointerId);
+  down.set(e.pointerId, at(e));
+  if (down.size === 1) moved = 0;
+  speed = [0, 0]; last = e.timeStamp;
+  table.classList.add("held");
+});
+table.addEventListener("pointermove", (e) => {
+  const now = at(e), before = down.get(e.pointerId);
+  if (!before) { if (e.pointerType === "mouse") { hover = toStrip(...now); redraw(); } return; }
+  const by = [now[0] - before[0], now[1] - before[1]];
+  if (down.size === 1) {
+    view.x -= by[0] / view.scale; view.y -= by[1] / view.scale;
+    const ms = Math.max(e.timeStamp - last, 1), share = Math.min(ms / 60, 1);
+    speed = speed.map((v, k) => v * (1 - share) + (by[k] / ms) * share); last = e.timeStamp;
+  } else {
+    const other = [...down].find(([id]) => id !== e.pointerId)[1], apart = (p) => Math.hypot(p[0] - other[0], p[1] - other[1]);
+    view.x -= by[0] / 2 / view.scale; view.y -= by[1] / 2 / view.scale;
+    zoom(apart(now) / Math.max(apart(before), 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+  }
+  moved += Math.hypot(...by);
+  down.set(e.pointerId, now);
+  if (e.pointerType === "mouse") hover = toStrip(...now);
+  redraw();
+});
+function release(e) {
+  if (!down.delete(e.pointerId)) return;
+  if (down.size) { moved = Infinity; speed = [0, 0]; return; }
+  table.classList.remove("held");
+  if (e.type === "pointerup" && moved < 6) { pin(toStrip(...at(e))); return; }
+  if (e.type === "pointerup" && e.timeStamp - last < 60 && Math.hypot(...speed) > 0.15 && !calm.matches) {
+    const v = speed;
+    let before = 0;
+    run((t) => { const fade = Math.exp(-t / 320); view.x -= (v[0] * fade * (t - before)) / view.scale; view.y -= (v[1] * fade * (t - before)) / view.scale; before = t; draw(); return fade > 0.02; });
+  }
+}
+for (const type of ["pointerup", "pointercancel"]) table.addEventListener(type, release);
+table.addEventListener("pointerleave", () => { if (!down.size) { hover = null; redraw(); } });
+table.addEventListener("dblclick", (e) => { const [px, py] = at(e), [x, y] = toStrip(px, py), scale = Math.min(view.scale * 2.2, highest()); go(x - (px - size.w / 2) / scale, y - (py - size.h / 2) / scale, scale, 350); });
+table.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  stop(); touched();
+  const unit = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? size.h : 1;
+  if (!e.ctrlKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) { view.x += ((e.deltaX || e.deltaY) * unit) / view.scale; redraw(); }
+  else zoom(Math.exp(-limit(e.deltaY * unit, -240, 240) * (e.ctrlKey ? 0.01 : 0.0022)), ...at(e));
+}, { passive: false });
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $("about").open || e.target.matches("input") || (e.target.matches("button, a") && ["Enter", " "].includes(e.key))) return;
+  const step = (0.2 * size.w) / view.scale, k = pageAt(view.x);
+  const does = {
+    ArrowLeft: () => go(view.x - step, view.y, view.scale, 200), ArrowRight: () => go(view.x + step, view.y, view.scale, 200),
+    ArrowUp: () => go(view.x, view.y - step / 2, view.scale, 200), ArrowDown: () => go(view.x, view.y + step / 2, view.scale, 200),
+    PageUp: () => toPage(k - 1), PageDown: () => toPage(k + 1), Home: () => toPage(0), End: () => toPage(S.pages.length - 1),
+    "+": () => { stop(); zoom(1.35); }, "=": () => { stop(); zoom(1.35); }, "-": () => { stop(); zoom(1 / 1.35); }, 0: () => go(view.x, S.rows / 2, wholeHeight()),
+    Enter: () => pin([view.x, view.y]), Escape: () => { stop(); pin(null); },
+  }[(e.target === map && { ArrowUp: "ArrowRight", ArrowDown: "ArrowLeft" }[e.key]) || e.key];
+  if (does) { e.preventDefault(); touched(); does(); }
+});
+
+$("back").onclick = () => toPage(pageAt(view.x) - 1);
+$("on").onclick = () => toPage(pageAt(view.x) + 1);
+$("smaller").onclick = () => go(view.x, view.y, view.scale / 1.6, 250);
+$("larger").onclick = () => { const [x, y] = mark || [view.x, view.y]; go(x, y, view.scale * 1.6, 250); };
+$("fit").onclick = () => go(view.x, S.rows / 2, wholeHeight());
+$("ink").oninput = (e) => { inkiness = e.target.value / 100; redraw(); };
+$("walk").onclick = () => {
+  const walks = $("walk").ariaPressed === "true";
+  stop();
+  if (walks) return redraw();
+  $("walk").ariaPressed = "true";
+  let before = 0;
+  run((t) => { view.x += (pageWidth / 7000) * (t - before); before = t; draw(); if (span()[1] < S.points) return true; stop(); return false; });
+};
+
+const along = (e) => { const box = map.getBoundingClientRect(); return ((e.clientX - box.left) / box.width) * S.points; };
+map.addEventListener("pointerdown", (e) => { map.setPointerCapture(e.pointerId); go(along(e), view.y, view.scale, 350); });
+map.addEventListener("pointermove", (e) => { if (map.hasPointerCapture(e.pointerId) && Math.abs(e.movementX) > 0) { stop(); view.x = along(e); redraw(); } });
+rollView.addEventListener("click", (e) => {
+  const box = rollView.getBoundingClientRect(), by = rollView.width / box.width, [x, y] = [(e.clientX - box.left) * by, (e.clientY - box.top) * by];
+  let best = [Infinity, 0];
+  for (let j = 0; j < ALONG; j++) { const there = place(j); if (there) { const far = Math.hypot(there[0] - x, there[1] - y); if (far < best[0]) best = [far, j]; } }
+  if (best[0] < rollView.width / 12) { mark = null; go(best[1] * S.nodes); }
+});
+
+/** Goes to the next stretch of papyrus of a kind, a centimetre long at least, and from the end back to the first. */
+function toKind(kind) {
+  const much = (column) => { let n = 0; for (let row = 0; row < ROWS; row++) n += kindOf(whose[column * ROWS + row]) === kind; return n > ROWS * 0.4; };
+  const long = Math.ceil(10 / S.mm / S.cell), found = [];
+  for (let column = 0, first = -1; column <= S.cells[1]; column++) {
+    if (column < S.cells[1] && much(column)) { if (first < 0) first = column; continue; }
+    if (first >= 0 && column - first >= long) found.push([first, column].map((one) => one * S.cell));
+    first = -1;
+  }
+  if (!found.length) return;
+  const [first, end] = found.find(([a]) => a > view.x + 1) || found[0], half = size.w / 2 / view.scale;
+  go(end - first > 2 * half ? first + half * 0.92 : (first + end) / 2);
+  announce(`${title(pageAt((first + end) / 2))}: ${KINDS[kind - 1].means}`);
+}
+
+function legacyCopy(text) {
+  const before = document.activeElement, field = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+  field.style.cssText = "position:fixed;top:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try { return document.execCommand("copy"); } finally { field.remove(); before?.focus({ preventScroll: true }); }
+}
+const timers = new WeakMap();
+async function copy(button, text) {
+  let done = true;
+  try { await navigator.clipboard.writeText(text); } catch { done = legacyCopy(text); }
+  const tip = button.nextElementSibling;
+  clearTimeout(timers.get(button));
+  tip.textContent = "";
+  requestAnimationFrame(() => { tip.textContent = done ? "Copied" : "Copying failed"; });
+  timers.set(button, setTimeout(() => { tip.textContent = ""; }, 2000));
+}
+$("copy-place").onclick = (e) => copy(e.currentTarget, inScan(...(mark || [view.x, view.y])).map(Math.round).join(", "));
+$("copy-link").onclick = (e) => { if (!mark) pin([view.x, view.y]); copy(e.currentTarget, location.href); };
+$("ask").onclick = () => { stop(); $("about").showModal(); };
+$("about").addEventListener("click", (e) => {
+  const box = $("about").getBoundingClientRect(), beside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+  if (e.target === $("about") && beside) $("about").close();
+});
+
+// The page as it opens.
+$("name").textContent = S.name;
+$("says").textContent = S.says;
+$("hint").textContent = hovers.matches ? "Drag to walk, scroll to zoom, click on a letter for its place in the scan" : "Drag to walk, pinch to zoom, tap a letter";
+for (const kind of [2, 3, 1]) {
+  if (!S.areas[kind - 1]) continue;
+  const swatch = Object.assign(document.createElement("i"), { ariaHidden: "true" }), area = document.createElement("b"), button = Object.assign(document.createElement("button"), { type: "button", onclick: () => toKind(kind) });
+  swatch.style.background = PAINT[kind - 1]; area.textContent = `${round(S.areas[kind - 1])} cm²`;
+  const words = document.createElement("span"), item = document.createElement("li"), means = document.createElement("li"), { colour, long, short } = KINDS[kind - 1];
+  words.append(area, " ", ...[["long", long], ["short", short]].map(([className, textContent]) => Object.assign(document.createElement("span"), { className, textContent })));
+  button.append(swatch, words); button.title = "Go to the next such place"; item.append(button); $("kinds").append(item);
+  means.textContent = `${colour}: ${KINDS[kind - 1].means}`; $("meaning").append(means);
+}
+for (const note of [`${S.says}.`, ...S.notes]) $("notes").append(Object.assign(document.createElement("p"), { textContent: note, style: "margin-bottom: 0.4rem" }));
+map.setAttribute("aria-valuemax", Math.round(S.points * S.mm / 10));
+
+function measure() {
+  const whole = Math.abs(view.scale - wholeHeight()) < 1e-6;
+  dots = Math.min(devicePixelRatio || 1, 3);
+  size = { w: table.clientWidth, h: table.clientHeight };
+  for (const canvas of [stage, rollView, map]) { canvas.width = Math.round(canvas.clientWidth * dots); canvas.height = Math.round(canvas.clientHeight * dots); }
+  if (whole) view.scale = wholeHeight();
+  draw();
+}
+/** The winding lights up in the rolled scroll from the outside in, then the scroll goes to its corner and the strip rolls out. */
+function open() {
+  const box = rollView.getBoundingClientRect(), room = table.getBoundingClientRect(), by = Math.max(Math.min((Math.min(innerWidth, room.width) * 0.94) / box.width, (room.height * 0.94) / box.height), 0.2);
+  const from = [room.left + room.width / 2 - (box.width * by) / 2 - box.left, room.top + room.height / 2 - (box.height * by) / 2 - box.top];
+  const frame = (t) => {
+    const p = ease((t - 1500) / 900);
+    lit = t < 1500 ? limit(t / 1400, 0, 0.999) : 1; shown = p;
+    rollView.style.transform = p < 1 ? `translate(${from[0] * (1 - p)}px, ${from[1] * (1 - p)}px) scale(${by + (1 - by) * p})` : "";
+    draw();
+    if (p === 1) stop();
+    return p < 1;
+  };
+  document.body.classList.add("opening");
+  rollView.width = rollView.height = Math.round(box.width * by * dots);
+  frame(0);
+  run(frame);
+}
+async function begin() {
+  [across] = await Promise.all([unpacked(S.across), ...[...held.values()].map((image) => image.decode().catch(() => {}))]);
+  edges ||= around();
+  const link = fromAddress(), [, left, right] = S.pages[S.opens];
+  view.scale = wholeHeight();
+  view.x = link ? link[0] : (left + right) / 2;
+  if (link) { view.scale = limit(1.6, lowest(), highest()); view.y = link[1]; mark = link; }
+  new ResizeObserver(measure).observe(table);
+  measure();
+  if (!link && !calm.matches) open();
+}
+addEventListener("hashchange", () => { const link = fromAddress(); if (link) { mark = link; go(...link, Math.max(view.scale, 1.2)); } });
+for (const layer of LAYERS) coarse(layer);
+size = { w: table.clientWidth, h: table.clientHeight };
+begin();
+</script>
+</body>
+</html>

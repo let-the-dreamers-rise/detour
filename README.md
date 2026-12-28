@@ -1,6 +1,8 @@
 # DETOUR
 
-**From a CT scan to a book.** A scroll is one long sheet, wound up, and its text stands on that sheet in columns. DETOUR takes the CT scan of a scroll that is still rolled up, counts the turns of the roll, finds the papyrus that nobody has traced yet, and reads the ink on it. Then it puts everything that was ever read of this scroll in its place and writes it as a book, one page for each column. It needs no marks made by hand and no graphics card.
+<img src="docs/logo.svg" alt="The sign of DETOUR: a rolled sheet, seen from its end, that goes round a place where two sheets touch" width="96" align="right">
+
+**From a CT scan to a book.** A scroll is one long sheet, wound up, and its text stands on that sheet in columns. DETOUR takes the CT scan of a scroll that is still rolled up, counts the turns of the roll, finds the papyrus that nobody has traced yet, and reads the ink on it. Then it puts everything that was ever read of this scroll in its place and writes it as a book, one page for each column, and as a page on which you can walk along the scroll in your browser. It needs no marks made by hand and no graphics card.
 
 ```bash
 detour-roll $MAP --scan $SCAN -o strip                    # give every piece of papyrus the number of its turn
@@ -11,11 +13,13 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 
 `$SCAN` is the public CT scan of a scroll and `$MAP` the public surface prediction made from it.
 
-![PHerc. 0139 as one strip of text in eight rows. Most of it is beige, read on published layers. Two large parts are blue, found and read by DETOUR: seven turns at the outer end, and one column in the middle](docs/book.jpg)
+[![A film: the burnt roll of PHerc. 0139 unrolls into a strip of 3.4 metres, covered with Greek letters. Its outer turns are blue, found and read by DETOUR. Then come the beige turns that the scroll team has published, with a blue column in the middle](docs/unrolling.webp)](https://let-the-dreamers-rise.github.io/detour/unrolling.mp4)
 
-*PHerc. 0139 as one strip of text: 3.4 m long and 5.7 cm high, from the outside of the roll (top left) to the inside. The numbers count its columns of writing. DETOUR found them by itself, one every 7.4 cm. Beige: the ink pictures that the scroll team has published, each in its place. Blue: papyrus that none of the 37 published layers has, found by DETOUR and read with the open ink model [Argus V3](https://huggingface.co/ruiconte/argus-v3) by ruiconte. No papyrologist has looked at it yet. [The same as a book](docs/PHerc0139.pdf) (PDF), one page for each column.*
+*PHerc. 0139 unrolls. The roll has the shape that its CT scan shows, its end shows the scan itself, and every letter stands where it was found on the strip of 3.4 m. Beige: the ink pictures that the scroll team has published, each in its place. Blue: papyrus that none of the 37 published layers has, found by DETOUR and read with the open ink model [Argus V3](https://huggingface.co/ruiconte/argus-v3) by ruiconte. Grey: not read yet. No papyrologist has looked at the blue parts yet.*
 
-- **It finds writing that no published layer has.** In PHerc. 0139 a whole column stands on papyrus that the layers miss (25 in the picture), and the turns just outside the last layer are full of writing (2 to 10). A second ink model shows the same letters. [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
+**[Walk along the scroll in your browser](https://let-the-dreamers-rise.github.io/detour/)**, and click on a letter to see where in the scan it lies · [The film in full size](https://let-the-dreamers-rise.github.io/detour/unrolling.mp4) · [The scroll as a book](https://let-the-dreamers-rise.github.io/detour/PHerc0139.pdf), one page for each column
+
+- **It finds writing that no published layer has.** In PHerc. 0139 a whole column stands on papyrus that the layers miss, and the turns just outside the last layer are full of writing. A second ink model shows the same letters. [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
 - **Its turn numbers hold over a distance.** On a hand-checked sheet of PHerc. Paris 4 they are right for 97.5% of the pairs ten turns apart. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces stay on the papyrus.** They put 95.6% of that sheet on the right turn. The two official spiral fits, which had hand marks and a graphics card, reach 96.8% and 99.3%, and run through air five times as often.
 - **It needs two public files.** All 13 sealed scrolls of the 2027 Grand Prize have both. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
@@ -41,14 +45,14 @@ detour-read addresses/missing/t052 --scan $SCAN -o ink
 detour-book strip --published --read addresses/missing ink -o book
 ```
 
-Open `book/book.pdf`, or `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
+Open `book/index.html` to walk along the strip in your browser, `book/book.pdf` for the book, `ink/t052.jpg` to see that turn alone, and the surfaces in `strip/turns` with VC3D. Leave out `--z0` and `--z1` for the whole scroll. A run that was stopped goes on where it was.
 
 | Command | What it does |
 |---|---|
 | [`detour-roll`](docs/commands.md#count-the-turns-of-a-scroll) | numbers the turns of a scroll, or of a part of its height, and writes one surface for each turn and the numbered strip |
 | [`detour-where`](docs/commands.md#give-any-piece-its-turn) | says on which turns any traced piece lies, where it slides onto another sheet, which pieces are the same papyrus twice, and [what nobody has traced yet](docs/commands.md#what-nobody-has-traced-yet) |
 | [`detour-read`](docs/commands.md#read-the-ink) | reads the ink on turns, or on any other surfaces, straight from the scan |
-| [`detour-book`](docs/commands.md#make-the-scroll-a-book) | puts all readings of a scroll in their place, finds the columns, and writes them as a PDF |
+| [`detour-book`](docs/commands.md#make-the-scroll-a-book) | puts all readings of a scroll in their place, finds the columns, and writes them as a PDF and as [a page for your browser](docs/commands.md#walk-along-it-in-your-browser) |
 | [`detour-layers`](docs/commands.md#lay-turns-flat-for-the-ink-models) | lays turns flat, as the layers that other ink models take |
 | [`detour-axis`](docs/commands.md#find-the-axis-alone) | finds the axis of a scroll (umbilicus) in its surface prediction. `detour-roll` does this by itself |
 | [`detour`](docs/commands.md#trace-single-sheets), [`detour-join`](docs/commands.md#join-blocks) | trace single sheets round the places where two of them touch, and join them block by block |
@@ -56,6 +60,10 @@ Open `book/book.pdf`, or `ink/t052.jpg` to see that turn alone, and the surfaces
 ## What it found in PHerc. 0139
 
 DETOUR numbered the whole height of the 37 published layers, 5.7 cm, in 24 minutes: 111 turns with 3,382 cm² of papyrus. The numbers run in step with the layers from the first to the last. 36 of the 37 lie mostly on the turn of their own number. The other one, w046, has slid onto the sheet of its neighbour w045: the two are the same papyrus on 87% of their area.
+
+![PHerc. 0139 as one strip of text in eight rows. Most of it is beige, read on published layers. Two large parts are blue, found and read by DETOUR: seven turns at the outer end, and one column in the middle](docs/book.jpg)
+
+*The whole strip, 3.4 m long and 5.7 cm high, from the outside of the roll (top left) to the inside. The numbers count its columns of writing. DETOUR found them by itself, one every 7.4 cm.*
 
 Then we asked what the layers leave out.
 
@@ -156,3 +164,7 @@ Counting turns is not new. The official pipeline has neural winding models and a
 ```bash
 pip install -e ".[test]" && pytest     # the tests
 ```
+
+## Licence
+
+The code is under the [MIT License](LICENSE). The scans, the surface predictions and the published ink pictures are data of the [Vesuvius Challenge](https://github.com/ScrollPrize/villa) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The pictures in `docs`, the film, the book and the browser page are made from them, so they are under CC BY-NC 4.0 too, with the credit "Vesuvius Challenge". The ink on the papyrus that DETOUR found was read with Argus V3 by ruiconte and Reader V4 by Domenico Russo.
