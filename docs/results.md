@@ -57,7 +57,7 @@ The fits win on the right turn, and they should: the one of September was given 
 
 ## PHerc. 0139, where 37 layers are published
 
-Of this scroll 37 layers are published, w023 to w059, numbered from the inside out, over 5.7 cm of its height. DETOUR numbered that whole height in 24 minutes on four CPU cores: 111 turns with 3,382 cm² of papyrus. [`detour-where`](commands.md#give-any-piece-its-turn) says on which of these turns each published layer lies:
+Of this scroll 37 layers are published, w023 to w059, numbered from the inside out. DETOUR numbered 5.7 cm of its height, where 93% of their papyrus lies, in 24 minutes on four CPU cores: 111 turns with 3,382 cm² of papyrus. [`detour-where`](commands.md#give-any-piece-its-turn) says on which of these turns each published layer lies:
 
 - **The numbers run in step from the first layer to the last,** 36 turns further out. 36 of the 37 layers lie mostly on the turn of their own number.
 - **One layer, w046, lies mostly on the turn of w045.** It is the layer that has slid onto its neighbour's sheet, not DETOUR: the two are the same papyrus on 87% of their area. So are w041 and w042 on 80%.
@@ -71,7 +71,7 @@ The judge that comes with DETOUR has learned from this scroll too. In a count of
 
 ## Papyrus that no published layer has
 
-`detour-where strip --published --missing` (see [what nobody has traced yet](commands.md#what-nobody-has-traced-yet)) lays the 37 published layers of PHerc. 0139 on the 111 turns that DETOUR numbered over their whole height, and lists what is left. Between the first layer and the last one 377 cm² of papyrus lie in none of them. Outside the last one some 50 more turns follow.
+`detour-where strip --published --missing` (see [what nobody has traced yet](commands.md#what-nobody-has-traced-yet)) lays the 37 published layers of PHerc. 0139 on these 111 turns, and lists what is left. Between the first layer and the last one 377 cm² of papyrus lie in none of them. Outside the last one some 50 more turns follow.
 
 ### A column between two layers
 
@@ -270,7 +270,7 @@ We also read 27 turns in the 5 mm below (z 9,941 to 10,445), and there we saw on
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
-- **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights below along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the lower 5.7 cm alone is in step with all 37 layers. So if one end of a scroll is crushed, leave it out with `--z0` and `--z1`.
+- **Where whole turns are pressed together.** The lower part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights above along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the upper 5.7 cm alone is in step with all 37 layers. So if one end of a scroll is crushed, leave it out with `--z0` and `--z1`.
 - **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll) the roll is folded like an accordion: its sheets lie almost level there, and the count loses its place.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other ([step 7](how-it-works.md)). That shows whether they agree. It does not prove that they are right.

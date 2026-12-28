@@ -34,7 +34,7 @@ Clone this repository, and in its folder run:
 pip install ".[read]"
 ```
 
-Python 3.10 or newer, on Linux, Windows or macOS. Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139 in about 10 minutes on four CPU cores, find the papyrus there that no published layer has, and read one turn of it:
+Python 3.10 or newer, on Linux, Windows or macOS. Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139, find the papyrus there that no published layer has, read one turn of it, and bind everything into a book. On one of GitHub's free machines, with four CPU cores, all four together took 17 minutes. They download about 10 GB:
 
 ```bash
 detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip
@@ -60,7 +60,7 @@ To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` c
 
 ## What it found in PHerc. 0139
 
-DETOUR numbered the whole height of the 37 published layers, 5.7 cm, in 24 minutes: 111 turns with 3,382 cm² of papyrus. The numbers run in step with the layers from the first to the last. 36 of the 37 lie mostly on the turn of their own number. The other one, w046, has slid onto the sheet of its neighbour w045: the two are the same papyrus on 87% of their area.
+DETOUR numbered 5.7 cm of the height of this scroll in 24 minutes: 111 turns with 3,382 cm² of papyrus. At these heights lies 93% of the papyrus of its 37 published layers. The numbers run in step with the layers from the first to the last. 36 of the 37 lie mostly on the turn of their own number. The other one, w046, has slid onto the sheet of its neighbour w045: the two are the same papyrus on 87% of their area.
 
 ![PHerc. 0139 as one strip of text in eight rows. Most of it is beige, read on published layers. Two large parts are blue, found and read by DETOUR: seven turns at the outer end, and one column in the middle](docs/book.jpg)
 
@@ -134,7 +134,7 @@ PHerc. 0211 has a published piece too. In November Priyank Aranke won a First Le
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
-- **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part below, it even pulled a part of that off by a turn.
+- **Where whole turns are pressed together.** The lower part of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part above, it even pulled a part of that off by a turn.
 - **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. 14 cm down, PHerc. 0211 is folded like an accordion: whole stretches of its sheets lie almost level there, no level cut can follow them, and the count loses its place. DETOUR says so by itself.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other. That shows whether they agree. It does not prove that they are right.
