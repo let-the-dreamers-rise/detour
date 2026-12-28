@@ -23,7 +23,7 @@ from detour.where import finished
 TRIES = 40  # random orders of the turns
 OFF = 8.0  # millimetres by which a turn has to be longer or shorter than the columns are apart, for its loss to put them clearly out of step
 BREAK = 0.45  # by what share of the distance two columns may be nearer or further than they should, where the row breaks
-ENDS = 2  # columns that have to fit on either side of a break: a shorter end can always be moved into step
+ENDS = 4  # columns that have to stand on either side of a break: a shorter end finds a better place by chance
 
 
 @njit(cache=True)

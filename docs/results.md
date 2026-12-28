@@ -1,0 +1,241 @@
+# Results, and how to repeat them
+
+All scans, surface predictions, axes, marks and hand-checked sheets here are Vesuvius Challenge open data. DETOUR has one learned part, a small model that judges how many turns lie between two lines. In every test below where the answer is known, the judge had never seen that scroll. The two judges used are in [`judges/`](../judges), and the [tests can be repeated](#repeat-the-tests). A handful of fixed settings, such as the price of a broken link, are the same for all scrolls. They were chosen while we worked on PHerc. 0139 and PHerc. Paris 4.
+
+## Turn numbers, against the official winding model
+
+On its default settings the official [spiral fitter](https://github.com/ScrollPrize/villa/tree/main/spiral-fitting) refuses to start without turn numbers (`winding_inference`). It has another mode that does without them, and its tutorial calls a fit in that mode the usual first step, because making the numbers "takes a winding model and an existing spiral fit". In the public bucket only PHerc. Paris 4 has them. [windcon](https://github.com/praysimanjuntak/windcon) has published a set for PHerc. 0332, made with the official model on a rented graphics card after a first fit. `detour-roll` makes them for any scroll that has a surface prediction, with no first fit.
+
+PHerc. Paris 4 also has a sheet of 48 turns that people checked by hand. Two crossings of one ray with this sheet should differ by as many turns as lie between them:
+
+![Share of right pairs, by the number of turns between the two crossings](turn_numbers.png)
+
+| Turns between the two | 1 | 2 | 3 | 5 | 10 | 15 |
+|---|---|---|---|---|---|---|
+| **DETOUR** | **99.3%** | **98.5%** | **98.2%** | **97.9%** | **97.5%** | **96.9%** |
+| official winding model | 98.5% | 96.2% | 94.7% | 92.1% | 85.8% | 78.1% |
+
+The official model was trained on this scroll. Making its numbers took 11 hours on seven graphics cards for 96 mm of the scroll; DETOUR's took 8 minutes on four CPU cores for 9.5 mm.
+
+In this table each tool answers at its own crossings. The official ones are a little denser (1.67 against 1.33 million in the tested 9.4 mm), and they include hard places where DETOUR leaves a gap. Asked at the official crossings, DETOUR answers about 87% of the pairs. Of those it has 96.7% right one turn apart and 91.3% ten turns apart, where the official model has 98.3% and 85.5%. So from one turn to the next the official model is the better one, and over a distance DETOUR loses fewer turns.
+
+## With less to go on
+
+The tables above and below use the official axis and the finest surface prediction. The sealed scrolls have less, so this is the same part of PHerc. Paris 4 with the same judge once more:
+
+| PHerc. Paris 4, 9.4 mm | Turn numbers right, ten turns apart | Points on the right turn, within 56 µm |
+|---|---|---|
+| official axis, finest surface prediction | 97.5% | 95.6% |
+| **axis and winding direction found by DETOUR itself** | **97.7%** | **95.6%** |
+| **the kind of surface prediction that all sealed scrolls have** (`m7`) | **97.3%** | **95.1%** |
+
+So neither the axis nor the prediction is what holds DETOUR back on a new scroll. One difference stays: both predictions here come from a 2.4 µm scan, and the sealed scrolls were scanned at 8.6 to 9.4 µm.
+
+## Surfaces, against the official spiral fits
+
+A spiral fit is one smooth surface through the whole scroll, and it fills gaps on purpose. This is how the two official fits of PHerc. Paris 4 and DETOUR do on the same sheet of 48 turns. A point counts as right if a surface lies within 56 µm of it and has the right turn.
+
+| In the same 9.4 mm of height | DETOUR | official fit, Sept 2026 | official fit, July 2026 |
+|---|---|---|---|
+| marks set by hand | none | yes | yes |
+| was given this sheet as input | no | yes | most likely |
+| graphics card | none | RTX 5090 | yes |
+| **points on the right turn** | **95.6%** | **99.3%** | **96.8%** |
+| the same, within 280 µm | 97.7% | 99.8% | 98.8% |
+| **surface on papyrus** | **989 cm²** | 861 cm² | 822 cm² |
+| **surface in air**, inside the scan's mask | **3.1%** | 17.6% | 15.0% |
+
+The fits win on the right turn, and they should: the one of September was given this very sheet and hand marks all over the scroll. DETOUR comes within a few points of them with neither, covers more papyrus, and hardly leaves it.
+
+![The hand-checked sheet on a cross-section of PHerc. Paris 4: the scan, DETOUR, and the two official fits](comparison.jpg)
+
+*One height of the 48-turn sheet. Blue: the right turn. Orange: a wrong one. White: no surface within 56 µm. The numbers in the pictures are for this height.*
+
+![Eight millimetres of the sharp folds at the same height, every turn in its own colour](folds.jpg)
+
+*Sharp folds at the same height. Dotted: holes in the surface prediction that DETOUR filled. The fits run on smoothly, partly through air. DETOUR follows the papyrus and leaves a gap where the sheets are broken over a longer way.*
+
+## PHerc. 0139, where 37 layers are published
+
+Of this scroll 37 layers are published, w023 to w059, numbered from the inside out, over 5.7 cm of its height. DETOUR numbered that whole height in 24 minutes on four CPU cores: 111 turns with 3,382 cm² of papyrus. [`detour-where`](commands.md#give-any-piece-its-turn) says on which of these turns each published layer lies:
+
+- **The numbers run in step from the first layer to the last,** 36 turns further out. 36 of the 37 layers lie mostly on the turn of their own number.
+- **One layer, w046, lies mostly on the turn of w045.** It is the layer that has slid onto its neighbour's sheet, not DETOUR: the two are the same papyrus on 87% of their area. So are w041 and w042 on 80%.
+- **Point by point,** 74% of the 1,417 cm² of the layers lie on the turn of their own number, 20% on another turn, and 7% near no turn.
+
+![The numbered strip of PHerc. 0139 laid flat in the scan, and a part of it enlarged](strip.jpg)
+
+*18 mm of this height as one strip, laid flat in the scan: 9.1 m long, in twelve rows. Black: no sheet. The outer turns of this scroll survive only on a part of their way round. Below, 69 mm of the strip enlarged, where the fibres of the papyrus run on across the whole piece.*
+
+The judge that comes with DETOUR has learned from this scroll too. In a count of these 18 mm with either judge the numbers run in step with the layers. But the one that comes with DETOUR finds 118 turns there and the other 109: two more inside the first published layer and seven more outside the last one, where nothing can be checked. So take the outermost turns of this scroll as uncertain.
+
+## Papyrus that no published layer has
+
+`detour-where strip --published --missing` (see [what nobody has traced yet](commands.md#what-nobody-has-traced-yet)) lays the 37 published layers of PHerc. 0139 on the 111 turns that DETOUR numbered over their whole height, and lists what is left. Between the first layer and the last one 377 cm² of papyrus lie in none of them. Outside the last one some 50 more turns follow.
+
+### A column between two layers
+
+The largest gap is beside w047 and w046. The turn that runs through it has 44.9 cm² of papyrus, and 29.4 cm² of that are in no published layer. The judge that comes with DETOUR and the one that never saw this scroll both find it.
+
+![The turn as the 37 published layers show it, and as DETOUR found and read it](gap.jpg)
+
+[`detour-read`](commands.md#read-the-ink) finds a column of about eleven lines on it, 4.6 mm apart, the margin on its left, and beyond that the ends of the lines of another column. Four checks:
+
+- **Is the papyrus really in no layer?** If a layer counts as having it from 150 µm away instead of 56 µm, 28.6 cm² are still missing.
+- **Does an ink model read DETOUR's surface as it reads a published one?** On a place that w046 has too, the scroll team's [ink model for 2.4 µm scans](https://huggingface.co/scrollprize/ink_canonical_2um) gives the letters of the team's own ink picture of w046: the two have a correlation of 0.92 and say the same on 95% of the pixels.
+- **Do the two open models agree with the team's ink pictures?** Round the column, where published layers do cover this turn, as well as they do on a published turn: with 0.69 against 0.72.
+- **Is the writing really new?** We cut the column into 32 pieces of 15 by 11 mm and searched for each of them in the ink pictures of all 37 published layers. The pieces of a copy would turn up side by side in one layer. No two of these do. To test the search we did the same with 19 pieces of a published turn beside it, and 17 of them were found at their right place.
+
+### The turns outside the last layer
+
+The last published layer, w059, runs from turn 65.2 to 66.3 of DETOUR's count. Outside it we have read the rest of turn 66 and the turns 67 to 72 so far: 64 cm of the strip, with 337 cm² of papyrus that is in no layer. Argus V3 finds line after line of writing all along them (columns 2 to 10 in the picture at the top of the README), with more noise on the two outermost.
+
+![One of these turns, and three places larger, each as two ink models read it](outer.jpg)
+
+*a: turn 70, 101 by 57 mm, read with both models. b and c: the frames in a, larger, as Argus V3 and Reader V4 read them alone. d: a line on turn 67. No stroke was drawn or mended by hand.*
+
+- **Are these different turns?** We cut them into 168 pieces with writing on them and searched for each in the pictures of the other turns. Of 7,953 pairs of pieces that do not overlap 15 point to the same place, which is what chance gives. Each of the 168 pieces was found in its own picture.
+- **Are they turns that a layer has too?** The same search in the ink pictures of all 37 layers: of 1,916 pairs none agree.
+- **Do other counts give them the same numbers?** Two counts of 18 mm of this height, one with the judge that comes with DETOUR and one with the judge used here, put the turns 67 to 70 on four turns in a row as well, with 64% to 91% of each on one sheet. Further out the two begin to differ by a turn.
+- **Does a second model see the same letters?** Reader V4 has read two of these turns too, 67 and 70. Its pictures and those of Argus V3 have a correlation of 0.76 and 0.79, and of less than 0.1 once one of them is moved by 1.5 mm. On the published turn beside the gap the two agree with 0.82. The models are not independent: Argus V3 has learned from labels that the author of Reader V4 published.
+
+The models have learned from published layers of PHerc. 0139, though not from the papyrus in these two places. What is written on it a papyrologist has to say.
+
+## The scroll as one strip of text
+
+[`detour-book`](commands.md#make-the-scroll-a-book) puts the published ink pictures of the 37 layers, and what `detour-read` has read beside them, on the numbered turns. Side by side in reading order the turns are the strip at the top of the README, and [the book](PHerc0139.pdf) has a page for each of its columns.
+
+The scribe wrote columns of nearly the same width. So if the turns are in the right order and none is lost, the columns should follow each other evenly along the whole strip, across every seam. They do: on the turns 68 to 29 that the layers cover, `detour-book` finds 38 columns, one every 7.4 cm (nine in ten between 7.2 and 7.6 cm).
+
+- **Is that more than chance?** The best even row stands out from the strip by 5.9 standard errors. We cut the strip into pieces of 15 to 35 mm and joined them in random order, 40 times. The best row then typically reaches 2.9 standard errors, and 3.8 at most. `detour-book` makes this test on every scroll, and names no columns if the strip fails it.
+- **Would a wrong count show?** A lost turn puts the columns on its two sides out of step, so the row fits better if it may break there. On the strip as DETOUR counted it no break helps much: by 0.25 at most, where the clear beginning of one column counts 1. Then we took the turns out one at a time, and put them in twice. For 17 turns the writing shows the loss in 14 cases and the doubling in 15, at the right place and with more gain than any break in the real strip has.
+- **Where it is blind.** Another 13 turns are nearly as long as the columns are apart. A turn more or less there moves the columns by about one whole place, so it shows in only 3 and 2 cases. Within four columns of either end of the strip the check cannot say anything. And it is weaker where less is clear: with the outer turns that DETOUR read, no break helps by more than 0.35, but only 11 of 24 lost turns show, and 15 of 24 doubled ones.
+
+`python benchmarks/columns.py strip book` repeats both tests on any scroll, in under a minute.
+
+## The axis, without hand marks
+
+Every tool that counts turns has to know where the core of the roll is, at every height. The official axis files (umbilicus) were made by hand, with 49 to 391 points per scroll, and six of the 13 sealed scrolls have no official one. DETOUR finds the axis in the surface prediction, in at most three minutes per scroll. It warms the papyrus of a cross-section evenly in the computer and keeps the outside cold. Heat runs easily along a sheet and badly from one sheet to the next, so a place gets the warmer, the more turns lie around it, whatever shape the roll was pressed into. The axis is the smoothest path through the warmest places of all heights.
+
+![The 13 sealed scrolls, coloured by warmth, with the axis that DETOUR found and the one made by hand](cores.jpg)
+
+*The 13 sealed scrolls of the 2027 Grand Prize at the middle of their height, all at one scale. The redder, the warmer. Cross: the axis that DETOUR found. Circle: the official one. Square: one that a volunteer, [Aleksei Drobkov](https://github.com/AlexeyDrobkovStrikesBack/herculaneum-umbilici), made by hand.*
+
+From the middle of a roll a straight ray meets as many sheets as the ray that runs the other way. [`benchmarks/known_axis.py`](../benchmarks/known_axis.py) counts them every 10 mm of the height, in the inner half of the roll. Half of the difference says how many sheets an axis lies off the middle:
+
+| 16 scrolls | made by hand | DETOUR | official automatic tool |
+|---|---|---|---|
+| sheets off the middle, typical scroll | 5.0 | 4.5 | 4.3 |
+| the same, worst scroll | 22.5 | 9.5 | 21.0 |
+| distance from the hand-made axis, typical scroll | | 1.3 mm | 1.4 mm |
+
+So DETOUR's axis is about as good as one made by hand, and about as good as that of the official automatic tool. That tool, `vc_gen_umbilicus`, reads the scan's normal grids, which are one more set of files. DETOUR reads only the map that it counts on. The measure takes the inner half of the roll from DETOUR's own heat map, which may favour DETOUR a little.
+
+<details>
+<summary>All 16 scrolls</summary>
+
+Median over the heights, and in brackets the value that 90% of the heights stay under. "∞": at more than a tenth of the heights the axis lies outside the inner half of the roll. By its construction DETOUR's axis cannot lie there. The official tool ran with `--uncrush 1.5 --zfit 500` on every 256th slice.
+
+| Scroll | Heights | Sheets off: by hand | DETOUR | official tool | mm from the hand-made axis: DETOUR | official tool |
+|---|---|---|---|---|---|---|
+| PHerc. 0125 | 17 | 3.0 (10.0) | 2.5 (8.0) | 2.5 (8.2) | 0.8 (1.2) | 0.7 (2.3) |
+| PHerc. 0191 ★ | 16 | 6.2 (∞) | 5.9 (12.0) | 7.5 (∞) | 1.8 (8.0) | 2.9 (5.9) |
+| PHerc. 0211 | 16 | 5.9 (14.2) | 4.2 (10.5) | 3.0 (10.0) | 1.0 (5.9) | 0.7 (6.5) |
+| PHerc. 0257 ★ | 14 | 5.4 (11.8) | 4.9 (9.0) | 4.8 (7.0) | 1.0 (2.9) | 1.4 (3.9) |
+| PHerc. 0268 ★ | 7 | 22.5 (∞) | 9.5 (18.0) | 21.0 (∞) | 6.5 (16.4) | 3.5 (6.6) |
+| PHerc. 0332 | 7 | 1.5 (2.5) | 1.5 (4.5) | 1.2 (2.2) | 0.7 (1.5) | 0.5 (0.5) |
+| PHerc. 0358 | 11 | 9.0 (15.5) | 5.0 (14.8) | 5.2 (14.0) | 1.5 (4.4) | 1.4 (5.2) |
+| PHerc. 0800 | 18 | 9.4 (∞) | 8.4 (16.2) | 5.8 (18.5) | 1.7 (5.0) | 1.4 (3.6) |
+| PHerc. 0813 | 14 | 10.1 (21.5) | 7.2 (14.2) | 6.6 (12.8) | 2.3 (6.7) | 1.7 (7.8) |
+| PHerc. 0826 | 13 | 3.0 (9.2) | 4.5 (7.0) | 3.0 (21.8) | 1.7 (2.5) | 2.1 (6.3) |
+| PHerc. 1203 | 16 | 5.9 (21.0) | 4.6 (11.0) | 4.2 (9.8) | 1.0 (3.0) | 1.5 (2.5) |
+| PHerc. 1218 ★ | 18 | 4.6 (11.5) | 4.2 (10.5) | 3.5 (11.5) | 0.8 (2.0) | 1.2 (3.3) |
+| PHerc. 1447 ★ | 18 | 3.4 (19.8) | 3.6 (15.0) | 3.6 (18.8) | 2.0 (3.1) | 1.1 (3.3) |
+| PHerc. 1451 | 13 | 2.0 (5.0) | 1.5 (2.0) | 1.5 (5.2) | 1.1 (2.0) | 0.5 (1.5) |
+| PHerc. 1545 ★ | 16 | 4.6 (10.5) | 4.5 (10.8) | 4.4 (9.5) | 0.9 (2.5) | 1.0 (1.7) |
+| PHerc. MAN B | 16 | 1.5 (2.2) | 1.5 (3.8) | 17.1 (∞) | 2.8 (4.7) | 4.2 (18.9) |
+
+The hand-made axis is the official one, or Aleksei Drobkov's (marked with a star).
+
+</details>
+
+## Which way the papyrus winds
+
+A count has to know whether the papyrus runs inwards or outwards as one goes round the core, and the spiral fitter asks for it too. The team's catalog says so for most scans, and DETOUR looks it up. It can also see it by itself: it joins the pieces of papyrus into sheets, the surest links first, and never joins two pieces that lie on each other. A sheet that has gone once round and comes to lie next to itself shows the direction.
+
+On six scrolls for which the catalog knows the answer enough sheets can be followed that far: PHerc. 0139, 0211, 0800, 0826, 1447 and Paris 4. On every one of them at least 95% of what was followed agrees with the catalog. In seven of the sealed scrolls the sheets are too broken, PHerc. 0125, 0191, 0257, 0358, 0813, 1218 and 1545, and the command says that it cannot tell. For PHerc. 0125 the catalog does not say either.
+
+**Which end of a scroll is up?** By the scroll team's rule every rolled scroll shows the same spiral when one looks at it from its top. So the direction also tells whether the heights of a scan count from the top of the scroll or from its bottom, and without that a page may come out upside down. The catalog leaves this open for nine scrolls: PHerc. 0125, 0332, 0490A, 0490B, 0846A, 1203, 1451, MAN 5 and MAN Bp. In PHerc. 1203 the sheets that can be followed all wind outwards, so its heights count from the bottom up, if the team's rule holds. `roll.json` says so for every scroll whose direction is known.
+
+## Sealed scrolls of the 2027 Grand Prize
+
+All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125 was pressed flat, to about 68 by 36 mm, and both ends are folded over.
+
+![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](sealed.jpg)
+
+*PHerc. 0125 with every turn in its own colour: 85 turns in 18.5 mm of its height, 797 cm² of papyrus, numbered in about 25 minutes on four CPU cores. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet, and [which way this scroll winds](#which-way-the-papyrus-winds) is not known.*
+
+![13 mm of a fold of PHerc. 0125: the scan, and the turns](sealed_fold.jpg)
+
+*13 × 13 mm of the right-hand fold. The turns run through it without a break in their order.*
+
+The same for the sealed scrolls, each over about 5 mm in the middle of its height, with nothing but the scan and its surface prediction. PHerc. 0268, which has [two cores side by side](how-it-works.md#limits), is still to come.
+
+| Scroll | Turns | Papyrus | of it filled holes | Largest piece without a gap | Winds |
+|---|---|---|---|---|---|
+| PHerc. 0125 | 86 | 310 cm² | 74 cm² | 163 cm² | not known, counted as outwards |
+| PHerc. 0191 | 106 | 351 cm² | 147 cm² | 209 cm² | outwards |
+| PHerc. 0211 | 71 | 220 cm² | 48 cm² | 160 cm² | inwards |
+| PHerc. 0257 | 84 | 261 cm² | 97 cm² | 224 cm² | outwards |
+| PHerc. 0358 | 110 | 317 cm² | 121 cm² | 108 cm² | inwards |
+| PHerc. 0800 | 113 | 404 cm² | 99 cm² | 219 cm² | outwards |
+| PHerc. 0813 | 110 | 253 cm² | 93 cm² | 82 cm² | outwards |
+| PHerc. 0826 | 72 | 241 cm² | 81 cm² | 111 cm² | inwards |
+| PHerc. 1203 | 88 | 233 cm² | 73 cm² | 41 cm² | outwards |
+| PHerc. 1218 | 70 | 184 cm² | 41 cm² | 71 cm² | outwards |
+| PHerc. 1447 | 98 | 296 cm² | 72 cm² | 250 cm² | inwards |
+| PHerc. 1545 | 67 | 164 cm² | 40 cm² | 77 cm² | inwards |
+
+A large piece without a gap means that the sheets hold together there. It does not mean that they are numbered right, which nobody can check yet.
+
+On two of them published pieces test the count, and DETOUR knew nothing of them:
+
+- **PHerc. 0800:** six small surfaces that the scroll team's software grew by itself. In a count of 5 mm they come out on six turns in a row, with 68% to 98% of each on one sheet.
+- **PHerc. 1447:** three published wraps of it with letters on them, w058, w060 and w062, are two turns apart by their names. In a count of 3.2 cm (104 turns, 1,899 cm², 36 minutes) DETOUR puts them on its turns 44, 46 and 48. But only 36% to 44% of each wrap lies on one of its sheets, because this roll is torn at two places. We also read turns 43, 45, 47 and 49, which nobody has traced, with [Argus V3](https://huggingface.co/ruiconte/argus-v3). It finds the known letters on the wraps, and on these four turns only a few dark strokes, nothing that we would call a letter.
+
+## Where it still fails
+
+- **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
+- **Where whole turns are pressed together.** The upper part of PHerc. 0139 is crushed. We counted 3.8 cm there by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights below along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the lower 5.7 cm alone is in step with all 37 layers. So if one end of a scroll is crushed, leave it out with `--z0` and `--z1`.
+- **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
+- **Where nothing can check it.** DETOUR compares different heights of a scroll with each other ([step 7](how-it-works.md)). That shows whether they agree. It does not prove that they are right.
+
+## Repeat the tests
+
+This numbers the piece of PHerc. Paris 4 in the tables above with a judge that never saw that scroll, in about 8 minutes on four CPU cores:
+
+```bash
+P=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHercParis4
+detour-roll $P/representations/predictions/surfaces/20260411134726-surface-20260413141734-surface-recto-2um-ps256-L0-th0.45.zarr \
+    --scan $P/volumes/20260411134726-2.400um-0.2m-78keV-masked.zarr \
+    --axis $P/representations/umbilicus/20260411134726-umbilicus-20260524235033.json \
+    --z0 60500 --z1 64540 --judge judges/without_paris4.npz -o paris4
+```
+
+The hand-checked sheet is the folder `verified_patches/0000_top_band` of the [spiral dataset of this scroll](https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/?prefix=PHercParis4/representations/spiral/20260411134726-spiral-dataset-20261019084150/), and the official turn numbers are its folder `winding_inference`. Download both, and score:
+
+```bash
+SHEET="--axis $P/representations/umbilicus/20260411134726-umbilicus-20260524235033.json --sheet 0000_top_band --scale 4 --voxel-um 2.4 --z0 60532 --z1 64430"
+python benchmarks/known_windings.py paris4/windings winding_inference $SHEET
+python benchmarks/known_turns.py paris4/turns $SHEET
+```
+
+For PHerc. 0139 take the command [for that scroll](commands.md#count-the-turns-of-a-scroll) with `--z0 7400 --z1 31100 --judge judges/without_pherc0139.npz`. That judge has learned from the 48-turn sheet of PHerc. Paris 4 alone. The judge that comes with DETOUR has learned from both scrolls. Then see where the 37 published layers lie, in about three minutes and with a download of 0.8 GB, and how evenly the columns follow each other:
+
+```bash
+detour-where strip $(cat benchmarks/pherc0139_layers.txt) -o layers
+detour-book strip --published -o book
+python benchmarks/columns.py strip book
+```
+
+The axes are compared by [`benchmarks/known_axis.py`](../benchmarks/known_axis.py), which takes a surface prediction, its scan and any number of umbilicus files.

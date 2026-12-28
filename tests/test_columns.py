@@ -4,9 +4,11 @@ import warnings
 
 import numpy as np
 import pytest
+from test_known_turns import load
 
 from detour.columns import beginnings, find_columns, rhythm
 
+count = load("columns")
 PIXEL = 0.2  # millimetres
 
 
@@ -75,3 +77,16 @@ def test_turns_in_the_right_order_fit_best():
     distance, better = fit(range(len(turns)))
     assert distance == pytest.approx(370, rel=0.04)
     assert better > 1.3 * max(fit(rng.permutation(len(turns)))[1] for _ in range(20))
+
+
+def test_the_columns_show_a_turn_that_is_lost_or_counted_twice():
+    begins = uneven(370, 24)
+    ends = np.cumsum(np.linspace(520, 250, 22)).astype(int)  # turns get shorter towards the core. Some are as long as the columns are apart
+    turns = np.split(written(begins, 280, begins[-1] + 370), ends[ends < begins[-1]], axis=1)
+    found = count.test(turns, PIXEL)
+    assert found["columns"] == len(begins) and found["distance_mm"] == pytest.approx(74, rel=0.02)
+    assert found["clearly"] > max(found["random"]) and found["as_counted"] < 0.2
+    far = [row[2:] for row in found["turns"] if row[1]]
+    assert len(far) >= 6 and np.mean(far) > 0.9
+    blind = min(found["turns"], key=lambda row: abs(turns[row[0]].shape[1] - 370))  # as long as the columns are apart: nothing gets out of step
+    assert not any(blind[1:])

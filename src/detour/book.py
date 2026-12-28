@@ -38,6 +38,7 @@ LEAP = 3.0  # times the distance between two points of a turn: where their place
 # and where they are nearer together by this factor, it ends there
 CLEAN = 2  # pixels round a brighter one in which 0 is no ink. Elsewhere it marks what the model was not shown
 MANY = 10  # pixels of the pages, on each side, in one of the strip
+PRINTED = 3  # pixels of a page, on each side, in one of the PDF, which so stays under 10 MB for 40 columns
 LEAD = 4.0  # millimetres before a column begins at which its page does
 SMALL = 0.1  # square centimetres that a surface has on a turn at least, for it to count as lying there
 REST = 0.25  # share of a column's width
@@ -264,9 +265,9 @@ def jpeg(picture: np.ndarray, level: int) -> bytes:
     return imagecodecs.jpeg_encode(picture, level)
 
 
-def halved(picture: np.ndarray) -> np.ndarray:
-    rows, columns = (n // 2 for n in picture.shape[:2])
-    return np.rint(picture[: 2 * rows, : 2 * columns].reshape(rows, 2, columns, 2, 3).mean((1, 3))).astype(np.uint8)
+def smaller(picture: np.ndarray, by: int) -> np.ndarray:
+    rows, columns = (n // by for n in picture.shape[:2])
+    return np.rint(picture[: by * rows, : by * columns].reshape(rows, by, columns, by, 3).mean((1, 3))).astype(np.uint8)
 
 
 def legend(y: float) -> list:
@@ -302,7 +303,7 @@ def write_contents(pdf: Pdf, strip: Strip, pages: list[dict], title: str, says: 
 
 def write_page(pdf: Pdf, strip: Strip, page: dict, picture: np.ndarray, name: str, column: bool):
     """A page of the book: one column, or one turn if no columns were found."""
-    small = halved(picture)
+    small = smaller(picture, PRINTED)
     points = min((PAPER[0] - 2 * EDGE) / small.shape[1], (PAPER[1] - 2 * EDGE - 170) / small.shape[0])
     wide, high = small.shape[1] * points, small.shape[0] * points
     y, centimetre = PAPER[1] - EDGE - 48 - high, 5 / strip.pixel * points
