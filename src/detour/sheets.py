@@ -239,7 +239,7 @@ def _in_order(sheet, least):
 def _filled(sheet, course: Course, seam: int) -> np.ndarray:
     """The sheets with their holes filled so that every filled point lies in the middle of its neighbours, along the course of the sheet.
 
-    It stays between the turns that were seen on both sides, and is left out where these leave no room.
+    It stays between the turns that were seen on both sides, and is left out where these leave no room and beyond the core.
     """
     out = _bridged(sheet, course.along, course.up, *HOLE, seam)
     where = np.argwhere(np.isnan(sheet) & np.isfinite(out))
@@ -250,6 +250,7 @@ def _filled(sheet, course: Course, seam: int) -> np.ndarray:
     at = tuple(where.T)
     out[at] = np.clip(out[at], *room.T)
     _settle(out, where, room, course.along, course.up, SWEEPS, OVER, seam)
+    out[out <= 0] = np.nan  # that would lie beyond the core, where the rays begin
     _in_order(out, APART)
     return np.where(np.isnan(sheet), out, sheet)  # nothing that was seen is given up for it
 

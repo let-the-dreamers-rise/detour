@@ -111,6 +111,16 @@ def test_filled_points_keep_clear_of_the_turns_that_were_seen(roll):
     assert np.isnan(sheet[3, :, 698:703]).all() and np.isfinite(sheet[3, :, 670:680]).all()
 
 
+def test_no_point_is_filled_in_beyond_the_core(roll):
+    """The rays begin at the core. Where a sheet runs through it there is nothing to fill in, and none of its other points is lost."""
+    dips = np.broadcast_to(4 - 14 * np.exp(-(((np.arange(RAYS) - 400) / 25) ** 2)), roll[0].shape)
+    lead = np.stack([np.roll(dips, -1, 1), dips]), np.stack([np.stack(roll[1:])] * 2)
+    sheet, _ = clean_sheets(*as_lines([np.where(dips > 0, dips, np.nan)] + roll[1:], ahead=[np.concatenate([a[None], b]) for a, b in zip(*lead)]))
+    assert np.isnan(sheet[0][dips < -2]).all() and np.nanmin(sheet) > 0
+    seen = (dips > 0) & (np.arange(RAYS) > 0)  # at ray 0 the end of turn 1 would have to meet it, which lies far away here
+    assert np.array_equal(sheet[0][seen], dips[seen].astype(np.float32))
+
+
 def test_a_sheet_that_changes_layers_is_cut_there(roll):
     """From ray 800 on all numbers are one too high, as after a missed sheet."""
     wrong = [np.where(np.arange(RAYS) < 800, turn_radius(t), turn_radius(t - 1)) for t in range(TURNS)]
