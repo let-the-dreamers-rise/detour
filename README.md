@@ -2,13 +2,14 @@
 
 DETOUR counts the turns of a rolled scroll. From a CT scan and a surface prediction it gives every piece of papyrus the number of its turn. It finds the core of the scroll by itself, and it needs no marks made by hand and no graphics card. It writes the turns as surfaces that VC3D opens, everything that the official spiral fitter asks for on a new scroll, and flat layers for the ink models.
 
-![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](docs/sealed.jpg)
+![Four strips of PHerc. 0139: the published layers with a hole between them, the same with the papyrus that DETOUR found, that papyrus in the scan, and the letters on it](docs/gap.jpg)
 
-*PHerc. 0125, one of the sealed scrolls of the 2027 Grand Prize, pressed flat. DETOUR numbered 85 turns in 18.5 mm of its height, 797 cm² of papyrus, in about 25 minutes on four CPU cores. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet, and [which way this scroll winds](#which-way-the-papyrus-winds) is not known. The next section shows how DETOUR does where people can check it.*
+*A line of writing in PHerc. 0139 that none of the 37 published layers has. From top to bottom: 10 cm along the papyrus as the published layers show it, the same with papyrus that DETOUR found between them (yellow), that papyrus in the scan, and the letters that the team's open ink model reads on it. The clearest are ΩΝ and ΩΙ. No papyrologist has looked at them yet. [How it was found and checked](#what-nobody-has-traced-yet).*
 
 - **Over ten turns, 97.5% of its turn numbers are right** on a hand-checked sheet of PHerc. Paris 4. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces put 95.6% of that sheet on the right turn,** with no hand marks and no graphics card. The two official spiral fits, which had both, reach 96.8% and 99.3%, and run through air five times as often.
 - **On PHerc. 0139 its numbers run in step with all 37 published layers,** from the first to the last. 33 of them lie mostly on the turn of their own number. The other four have [slid onto a neighbour's sheet](#pherc-0139-where-37-layers-are-published).
+- **It finds what nobody has traced yet.** [One command](#what-nobody-has-traced-yet) lists the papyrus that no published piece of a scroll covers, and hands it over as surfaces for the ink models. That is how the line of writing above came to light.
 - **It needs two public files,** the scan and its surface prediction. All 13 sealed scrolls have both. Six of them have no official axis file, and DETOUR [finds the axis](#the-axis-without-hand-marks) about as well as people do by hand.
 - **It runs on four CPU cores:** 8 to 25 minutes for one to two centimetres of a scroll.
 - **The official import and spiral fitter take its files as they are.** They give the fitter what it lacks for a new scroll.
@@ -149,7 +150,11 @@ On six scrolls enough sheets can be followed that far: PHerc. 0139, 0211, 0800, 
 
 ### Sealed scrolls of the 2027 Grand Prize
 
-All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125, in the picture at the top, was pressed flat, to about 68 by 36 mm, and both ends are folded over.
+All 13 sealed scrolls have the two public files that `detour-roll` needs. None of them is an easy roll. PHerc. 0125 was pressed flat, to about 68 by 36 mm, and both ends are folded over.
+
+![A cross-section of PHerc. 0125: the scan, and the same scan with every turn in its own colour](docs/sealed.jpg)
+
+*PHerc. 0125 with every turn in its own colour: 85 turns in 18.5 mm of its height, 797 cm² of papyrus, numbered in about 25 minutes on four CPU cores. Six colours repeat, so that neighbouring turns differ. The thin lines outside the papyrus are the wall of its holder. Nobody can check these numbers yet, and [which way this scroll winds](#which-way-the-papyrus-winds) is not known.*
 
 ![13 mm of a fold of PHerc. 0125: the scan, and the turns](docs/sealed_fold.jpg)
 
@@ -297,6 +302,11 @@ Missing: 619.4 of 1050.1 cm2 lie on none of these pieces
 
 - **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip` and reaching 2 mm onto the pieces beside it. `detour-layers` lays it flat for the ink models like any other surface.
 - **`addresses/missing.csv`** says for every turn how much of it is missing, from where to where, which pieces cover the rest, and which surface holds the missing part. For a turn that no piece touches that is the turn itself, in `strip/turns/`.
+
+The gap of 15.7 cm² beside w047 and w046 has writing on it, as the picture at the top shows. (The judge that never saw this scroll finds the same gap, with 14.0 cm².) The letters come from the scroll team's [open ink model for 2.4 µm scans](https://huggingface.co/scrollprize/ink_canonical_2um), which read DETOUR's surface there. On our four CPU cores that takes hours, so only a part of the gap has been read so far. Two checks:
+
+- **Does the model read DETOUR's surface as it reads a published one?** On a place that w046 has too, it gives the letters of the team's own ink picture of w046: the two have a correlation of 0.92 and say the same on 94% of the pixels.
+- **Is the line really new?** We searched the ink pictures of all 37 published layers for it. The best match anywhere has a correlation of 0.43. The letters of the first check find themselves in w046 with 0.75.
 
 Name your own pieces as well, `detour-where strip my_patches --published --missing -o addresses`, and the answer is what is left after them: where to trace next.
 
