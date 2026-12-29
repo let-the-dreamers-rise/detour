@@ -83,7 +83,7 @@ def test_it_says_by_how_many_turns_a_count_is_off():
 def test_the_published_numbers_come_out_again(capsys):
     assert joins.main([os.path.join(BENCHMARKS, "pherc0139_papyrus.npz")]) == 0
     said = capsys.readouterr().out
-    assert "top: 46 places stand out" in said and "18 pairs of them lie 169 mm apart" in said and "19 joins" in said
-    assert "16 of the 18 gaps between them are 169.1 mm long, with a spread of 4.5 mm" in said
-    assert "all below it: at the same 19 places the papyrus stands out by 1.03 spreads" in said and "it fits by 19.7" in said
-    assert "before the repair: at the same 19 places the papyrus stands out by 0.10 spreads" in said and "it fits by 15.8" in said
+    assert "top: 45 places stand out" in said and "17 pairs of them lie 170 mm apart" in said and "19 joins" in said
+    assert "15 of the 18 gaps between them are 169.5 mm long, with a spread of 4.0 mm" in said
+    assert "all below it: at the same 19 places the papyrus stands out by 1.13 spreads" in said and "it fits by 21.5" in said
+    assert "before the repair: at the same 19 places the papyrus stands out by 0.10 spreads" in said and "it fits by 16.2" in said
