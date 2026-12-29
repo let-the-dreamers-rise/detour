@@ -162,9 +162,9 @@ def test_the_numbers_of_the_docs(monkeypatch):
     monkeypatch.setattr(below, "ORDERS", 5000)
     kept = below.held_in(os.path.join(BENCHMARKS, "pherc0139_below.npz"))
     near, further = below.margins(kept, 0), below.margins(kept, 1)
-    assert (round(near["fit"], 2), round(near["moved"].max(), 2), len(near["moved"])) == (0.52, 0.42, 1328)
-    assert (round(further["fit"], 2), round(further["moved"].max(), 2)) == (0.32, 0.32)
+    assert (round(near["fit"], 2), round(near["moved"].max(), 2), len(near["moved"])) == (0.52, 0.40, 1328)
+    assert (round(further["fit"], 2), round(further["moved"].max(), 2)) == (0.33, 0.29)
     assert further["fit"] > further["moved"].max()
     lines = below.lines(kept, 0, 12)
-    assert (len(lines["columns"]), int((np.abs(lines["off"]) < 0.25).sum())) == (34, 22)
-    assert np.mean(lines["chance"] >= lines["fit"]) == pytest.approx(0.14, abs=0.02)
+    assert (len(lines["columns"]), int((np.abs(lines["off"]) < 0.25).sum())) == (35, 23)
+    assert np.mean(lines["chance"] >= lines["fit"]) < 0.01

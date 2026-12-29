@@ -117,16 +117,16 @@ The new count begins at another turn near the core, so its numbers are those of 
 
 ### Below the published layers
 
-A column of writing runs from near the top of a scroll to near its bottom. So every column that the layers show must go on below them. `detour-where --missing` cut out the papyrus between their lower edge and the end of the count, on 44 turns, and laid it flat. Argus V3 has read 38 of these pieces so far.
+A column of writing runs from near the top of a scroll to near its bottom. So every column that the layers show must go on below them. `detour-where --missing` cut out the papyrus between their lower edge and the end of the count, on 44 turns, and laid it flat. Argus V3 has read all 44 pieces.
 
 ![Two turns of PHerc. 0139 from 5 to 7.7 cm below the top of the scroll: above, the published ink; below it, the ink that was read here, with rows of strokes that go on](below.jpg)
 
 *Two turns, from 5 to 7.7 cm below the top of the scroll. Sand: ink that the scroll team has published. Blue: read here, on papyrus that no published layer has. Grey: not read yet. White: holes. No stroke was drawn or mended by hand.*
 
-Is that the same text? We fixed two tests before any of this ink went into them, and tried both on published ink alone. There they find what is there (r = 0.62 for the margins, 31 of 34 columns for the lines). Then we ran them on the 22 pieces that were read first, every second turn:
+Is that the same text? We fixed two tests before any of this ink went into them, and tried both on published ink alone. There they find what is there (r = 0.62 for the margins, 31 of 34 columns for the lines). Then we ran them twice without changing anything: once on the 22 pieces that were read first, every second turn, and once more on all 44. These are the numbers of the second and last time:
 
-- **Do the columns keep their margins?** Yes. The left and right margins of the published columns go straight on below the layers. On the first 12 mm the two agree with r = 0.52. We moved the lower part to 1,328 other places along the strip, and none fits as well: 0.42 at most, so chance is below 1 in 1,000. On the next 12 mm it is 0.32, and again no other place does better.
-- **Do the lines stand where the lines above them say?** Not decided yet. In 22 of 34 columns they do, and chance would give 17 (p = 0.14). The test runs once more, unchanged, when all 44 pieces are read.
+- **Do the columns keep their margins?** Yes. The left and right margins of the published columns go straight on below the layers. On the first 12 mm the two agree with r = 0.52, over 175 cm of the strip. We moved the lower part to 1,328 other places along the strip, and none fits as well: 0.40 at most, so chance is below 1 in 1,000. On the next 12 mm it is 0.33, against 0.29 at most. The first time it was 0.52 and 0.32.
+- **Do the lines stand where the lines above them say?** Yes, but this sign is weaker. We gave every column the lower part of another one, 5,000 times, and only 14 times the lines fitted as well as they do in their own places (p = 0.003). Column by column it is less clear: in 23 of 35 the ink is less than a quarter of a line from its place, and chance would give 18. On the next 12 mm p is 0.02. After the first 22 pieces this was still open (p = 0.14), so count it as two tries: 6 in 1,000.
 
 The innermost of these turns show only blotches, as the published ink does there. We claim no words, and no papyrologist has looked.
 
@@ -381,7 +381,7 @@ The [rows of strokes at the bottom of that scroll](#the-lowest-part-of-the-scrol
 python benchmarks/rows.py benchmarks/pherc0139_rows.npz
 ```
 
-The [two tests below the published layers](#below-the-published-layers) take a second. The file holds the ink of the first 22 pieces and of the published layers above them. With the folder of a strip and that of its book in place of the file, the script asks another scroll:
+The [two tests below the published layers](#below-the-published-layers) take a second. The file holds the ink of all 44 pieces and of the published layers above them. With the folder of a strip and that of its book in place of the file, the script asks another scroll:
 
 ```bash
 python benchmarks/below.py benchmarks/pherc0139_below.npz
