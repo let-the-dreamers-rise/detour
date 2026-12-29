@@ -48,14 +48,17 @@ def scan_of(folder: str, meta: dict) -> str | None:
     return (meta.get("coordinates") or {}).get("volume_uuid") or (named and named[1])
 
 
-def surface(folder: str, scale: float = 1.0, heights=(0, np.inf)) -> np.ndarray:
-    """The points of a tifxyz folder in the scan's voxels, rows x columns x xyz, NaN where there is none. Rows beyond `heights` are left out."""
+def surface(folder: str, scale: float = 1.0, heights=None) -> np.ndarray:
+    """The points of a tifxyz folder in the scan's voxels, rows x columns x xyz, NaN where there is none.
+
+    All rows are there, also empty ones at the edge, so that whatever else the folder holds for each point fits. With `heights`, the
+    lowest and the highest, only the rows between them are kept.
+    """
     x, y, z = (tifffile.imread(io.BytesIO(read(folder, f"{k}.tif"))) for k in "xyz")
-    z = z * np.float32(scale)
-    rows = np.flatnonzero(((z > 0) & (z >= heights[0]) & (z <= heights[1])).any(1))
-    if not len(rows):
-        return np.full((0, z.shape[1], 3), np.nan)
-    rows = np.s_[rows[0] : rows[-1] + 1]
+    z, rows = z * np.float32(scale), np.s_[:]
+    if heights is not None:
+        within = np.flatnonzero(((z > 0) & (z >= heights[0]) & (z <= heights[1])).any(1))
+        rows = np.s_[within[0] : within[-1] + 1] if len(within) else np.s_[:0]
     p = np.stack([x[rows] * float(scale), y[rows] * float(scale), z[rows].astype(float)], -1)
     p[~(p[..., 2] > 0)] = np.nan
     return p

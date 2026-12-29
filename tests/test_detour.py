@@ -20,7 +20,7 @@ from detour.axis import Axis, fit_axis, load_axis
 from detour.cli import main
 from detour.links import link_risk
 from detour.scan import sample
-from detour.tifxyz import surface_area, write_tifxyz
+from detour.tifxyz import even_columns, surface_area, write_tifxyz
 from detour.tracer import MARGIN, Crossings, Window
 
 BOX = ((0, 192), (0, 512), (0, 512))
@@ -487,6 +487,17 @@ def test_a_spike_is_removed(zarr):
     sheet = c._finish(n, chosen, score, 0)
     assert np.isnan(sheet.radius.ravel()[cell])
     assert np.isfinite(sheet.radius).sum() >= len(k) - 5
+
+
+def test_no_row_without_a_point_is_written_at_the_edge():
+    z, x = np.meshgrid(np.arange(6.0), np.arange(9.0) * 0.4, indexing="ij")
+    points = np.dstack([x, np.ones_like(x), z])
+    points[[0, 1, 5], 1:] = np.nan  # rows with a single point each, of which the first two lie between the columns that are written
+    points[:2] = np.roll(points[:2], 1, 1)
+    points[3] = np.nan
+    out = even_columns(points, 1.6)
+    np.testing.assert_array_equal(np.nanmax(out[..., 2], 1, initial=-1, where=np.isfinite(out[..., 2])), [2, -1, 4, 5])
+    assert even_columns(points, 1.6, crop=False).shape == (6, *out.shape[1:])
 
 
 def write_block(folder, zarr, z, sheets=(2, 4, 5, 7)):

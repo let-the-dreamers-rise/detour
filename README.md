@@ -36,7 +36,7 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 pip install ".[read]"
 ```
 
-Python 3.10 or newer, on Linux, Windows or macOS. Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139, find the papyrus there that no published layer has, read one turn of it, and bind everything into a book. On one of GitHub's free machines, with four CPU cores, all four together took 17 minutes. They download about 10 GB:
+Python 3.10 or newer, on Linux, Windows or macOS. Without `[read]` everything but `detour-read` works, and PyTorch is not installed. The commands below number 18 mm of the height of PHerc. 0139, find the papyrus there that no published layer has, read one turn of it, and bind everything into a book. On GitHub's free machines, which have no graphics card, all four together took 17 minutes on Linux, 19 on Windows and 36 on a Mac, with the same numbers on all three. They download about 10 GB:
 
 ```bash
 detour-roll PHerc0139 --z0 11900 --z1 19600 -o strip

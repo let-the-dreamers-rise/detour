@@ -55,6 +55,13 @@ def roll(request, tmp_path):
     return tmp_path, cut
 
 
+def with_empty_rows(turn, above, below):
+    """Adds rows that hold nothing to the files of a turn, as some have whose outermost rows held only single points."""
+    for path in turn.glob("*.tif"):
+        page = tifffile.imread(path)
+        tifffile.imwrite(path, np.pad(page, ((above, below), (0, 0)), constant_values=0 if path.stem == "filled" else -1))
+
+
 def ask(folder, *pieces, out="out"):
     """The table that the command writes, by the numbers that the turns have in the artificial roll."""
     assert where.main([str(folder / "roll"), *pieces, "--near", "300", "-o", str(folder / out), "--missing"]) == 0
@@ -100,6 +107,18 @@ def test_its_surface_is_cut_from_the_turn_and_reaches_onto_the_pieces(roll):
     assert meta["coordinates"] == {"volume_uuid": SCAN, "scale_factor": 1.0} and meta["turn"] == 4 + FIRST and meta["scale"] == [1 / STEP] * 2
     assert meta["missing_cm2"] == pytest.approx(row["missing_cm2"], abs=1e-3) and meta["true_to_size"] > 0.99
     assert meta["area_cm2"] == pytest.approx((place.max() - place.min()) * row["area_cm2"], rel=0.02)
+
+
+def test_a_turn_with_empty_rows_at_its_edge(roll):
+    folder, cut = roll
+    pieces, told = (cut("a", 3, 4.4), cut("b", 4.7, 7)), ("missing_cm2", "filled_cm2", "from_turn", "to_turn", "from_z", "to_z")
+    before = ask(folder, *pieces)[4]
+    with_empty_rows(folder / "roll" / "turns" / "t044", 3 * EVERY, 2 * EVERY)
+    row = ask(folder, *pieces, out="again")[4]
+    assert [row[name] for name in told] == [before[name] for name in told]
+    z, marks = surface(row["surface"])[..., 2], tifffile.imread(f"{row['surface']}/filled.tif")
+    clear = np.isfinite(z) & (abs(z - HEIGHTS[20]) > STEP)
+    np.testing.assert_array_equal(marks[clear] == 255, z[clear] < HEIGHTS[20])
 
 
 def test_with_the_missing_part_nothing_is_missing(roll, capsys):

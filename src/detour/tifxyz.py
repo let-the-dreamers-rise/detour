@@ -26,15 +26,16 @@ def even_columns(layers: np.ndarray, spacing: float = SPACING, crop: bool = True
         raise ValueError("The trace is too small to write as a surface.")
     width = np.interp(np.arange(len(seen)), np.flatnonzero(seen), [np.nanmedian(step[:, j]) for j in np.flatnonzero(seen)])
     along = np.r_[0, np.cumsum(width)]
-    rows, cols = (np.flatnonzero(valid.any(k)) if crop else np.arange(valid.shape[1 - k]) for k in (1, 0))
+    cols = np.flatnonzero(valid.any(0)) if crop else np.arange(valid.shape[1])
     u = np.arange(along[cols[0]], along[cols[-1]] + 1e-6, spacing)
     f = np.interp(u, along, np.arange(len(along)))
     j = np.minimum(np.floor(f + 1e-9).astype(int), len(along) - 2)
     t = np.clip(f - j, 0, 1)[None, :, None]
-    layers = layers[rows[0] : rows[-1] + 1]
     left, right = layers[:, j], layers[:, j + 1]
     between = (1 - t) * left + t * right
-    return np.where(np.isfinite(between), between, np.where(t < 0.5, left, right))  # at an edge the nearer ray is enough, so holes do not grow
+    out = np.where(np.isfinite(between), between, np.where(t < 0.5, left, right))  # at an edge the nearer ray is enough, so holes do not grow
+    rows = np.flatnonzero(np.isfinite(out[..., 0]).any(1))  # of what is written: a point that stands alone in its row may be lost
+    return out[rows[0] : rows[-1] + 1] if crop else out
 
 
 def even_grid(sheet):

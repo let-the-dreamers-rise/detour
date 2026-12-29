@@ -12,7 +12,7 @@ import tifffile
 from scipy.spatial import cKDTree
 from small_roll import CORE, PITCH, axis_at
 from test_known_turns import papyrus
-from test_missing import FIRST, HEIGHTS, SCAN, STEP, UM
+from test_missing import FIRST, HEIGHTS, SCAN, STEP, UM, with_empty_rows
 
 from detour import book
 from detour.lettering import letters
@@ -210,6 +210,7 @@ def test_every_page_is_a_flat_surface_and_its_picture_fits(roll):
     marks, winds, top = np.zeros(z.shape, np.uint8), "in" if z[0, 0] < z[-1, 0] else "out", z[0, 0]
     marks[:, : z.shape[1] // 2] = 255
     tifffile.imwrite(marked / "filled.tif", marks)
+    with_empty_rows(marked, 10, 5)  # its ink and its marks still lie where its points do
     columns, _, _ = ask(folder, *own(folder))
     places = np.linspace(TURNS.start, TURNS.stop - 1e-9, 60_000)
     tree = cKDTree(papyrus(places, winds, heights=np.zeros(1))[0, :, :2])
@@ -228,7 +229,7 @@ def test_every_page_is_a_flat_surface_and_its_picture_fits(roll):
         assert meta["coordinates"] == {"volume_uuid": SCAN, "scale_factor": 1.0} and meta["target_volume"] == f"{SCAN}-map-L0-th0.5.zarr"
         assert meta["true_to_size"] > 0.99 and float(row["true_to_size"]) == pytest.approx(meta["true_to_size"], abs=1e-3)
         area, filled = area + meta["area_cm2"], filled + (tifffile.imread(folder / "book" / row["surface"] / "filled.tif") > 0).sum() * (STEP * UM * 1e-4) ** 2
-        ends = np.nanmean(points[:, [0, -1]], 0)
+        ends = np.nanmean(points[:, np.flatnonzero(there.mean(0) > 0.5)[[0, -1]]], 0)  # a corner may stand out by a point
         assert before is None or np.linalg.norm(ends[0] - before) < 3 * STEP  # the pages follow each other without a gap
         before = ends[1]
     turns = [surface_area(surface(str(folder / "roll" / "turns" / f"t{t + FIRST:03d}"))) * (UM * 1e-4) ** 2 for t in TURNS]
