@@ -137,6 +137,32 @@ def test_a_stopped_run_goes_on_where_it_was(scan, model, tmp_path, monkeypatch, 
     assert "Choose another output folder" in capsys.readouterr().err
 
 
+def test_a_part_of_the_height_is_read_as_in_the_whole(scan, model, tmp_path, monkeypatch, capsys):
+    """The picture keeps the shape of its surface, so that it still fits, and is empty where nothing was to be read."""
+    surface(tmp_path / "turns" / "t001", 82, 20, 1000)
+    surface(tmp_path / "turns" / "t002", 74, 500, 960, upside_down=True, hole=True)
+    command = [str(tmp_path / "turns"), "--scan", scan, "--model", model, "--step", "192", "-o"]
+    original, read = ink.Model.read, []
+    monkeypatch.setattr(ink.Model, "read", lambda self, windows: read.append(len(windows)) or original(self, windows))
+    assert main([*command, str(tmp_path / "whole")]) == 0
+    assert main([*command, str(tmp_path / "part"), "--z0", "700", "--z1", "800"]) == 0
+    assert (sum(read[:14]), sum(read[14:])) == (14, 10)  # of the five rows of windows on the first turn two don't reach these heights
+    with open(tmp_path / "part" / "read.csv") as f:
+        rows = list(csv.DictReader(f))
+    # rows of points lie 8 apart, from height 20 down on the first turn and from 956 up on the second
+    for row, first in zip(rows, (85, 20), strict=True):
+        whole, part = (tifffile.imread(tmp_path / out / f"{row['name']}.tif") for out in ("whole", "part"))
+        between = np.zeros(len(whole), bool)
+        between[8 * first : 8 * (first + 12) + 1] = True
+        assert part.shape == whole.shape and np.array_equal(part[between], whole[between]) and part.max() > 60 and not part[~between].any()
+        assert float(row["height_mm"]) == pytest.approx(97 * 9.6e-3, abs=0.006) and float(row["area_cm2"]) == pytest.approx(0.04, abs=0.006)
+        look = imagecodecs.jpeg_decode((tmp_path / "part" / f"{row['name']}.jpg").read_bytes())
+        assert look.shape[0] - len(with_foot(np.zeros((1, look.shape[1], 3), np.uint8), row["name"], 19.2)) == 97 // 2 - 1
+    capsys.readouterr()
+    assert main([*command, str(tmp_path / "part"), "--z0", "700", "--z1", "900"]) == 1 and main([*command, str(tmp_path / "part")]) == 1
+    assert capsys.readouterr().err.count("Choose another output folder") == 2
+
+
 def test_what_is_written_about_the_surfaces(scan, model, turns, tmp_path, capsys):
     assert main([os.path.join(turns, "t00[13]"), "--scan", scan, "-o", str(tmp_path / "ink"), "--model", model]) == 0
     said = capsys.readouterr().out.splitlines()

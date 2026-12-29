@@ -99,16 +99,20 @@ def parts_beside(size, points: np.ndarray, normal: np.ndarray, offsets: np.ndarr
     return found
 
 
+def rows_between(points: np.ndarray, heights: tuple[float, float] | None, folder: str) -> slice:
+    """The rows of a surface that hold any point between two heights, or all of its rows."""
+    if heights is None:
+        return slice(0, len(points))
+    rows = np.flatnonzero(((points[..., 2] >= heights[0]) & (points[..., 2] <= heights[1])).any(1))
+    if len(rows) < 2:
+        raise ValueError(f"{folder} has nothing between the heights {heights[0]:.0f} and {heights[1]:.0f}.")
+    return slice(int(rows[0]), int(rows[-1]) + 1)
+
+
 class Flat:
     """A surface on the pixels of one level of its scan, from which any part of its layers can be read."""
 
-    def __init__(self, folder: str, level: int, heights: tuple[float, float] | None = None):
-        points, spacing = read_surface(folder)
-        if heights is not None:
-            rows = np.flatnonzero(((points[..., 2] >= heights[0]) & (points[..., 2] <= heights[1])).any(1))
-            if len(rows) < 2:
-                raise ValueError(f"{folder} has nothing between the heights {heights[0]:.0f} and {heights[1]:.0f}.")
-            points = points[rows[0] : rows[-1] + 1]
+    def __init__(self, points: np.ndarray, spacing: float, level: int):
         size = 2**level
         self.level, self.points = level, (points - (size - 1) / 2) / size
         self.step = size / spacing  # nodes for every pixel
@@ -142,7 +146,8 @@ class Stack:
 
     def __init__(self, folder: str, surface: str, level: int, um: float, layers: int, heights=None):
         self.folder, self.name, self.layers = folder, surface_name(surface), layers
-        self.flat = Flat(surface, level, heights)
+        points, spacing = read_surface(surface)
+        self.flat = Flat(points[rows_between(points, heights, surface)], spacing, level)
         self.shape = self.flat.shape
         self.offsets = np.arange(layers) - (layers - 1) / 2
         self.codec = numcodecs.Blosc("zstd", 3, numcodecs.Blosc.SHUFFLE)

@@ -170,7 +170,8 @@ The models look through 17 layers of papyrus at a time. `detour-read` lays these
 | `--model` | `argus-v3` by ruiconte (the default), `reader-v4` by Domenico Russo, or a weights file of the same kind. Several with commas between them give the mean of what they see. The two named ones are open models (MIT License) for scans of 8.6 to 9.6 µm, and are downloaded and checked when they are first used |
 | `--step` | pixels from window to window (256). Fewer are slower and a little better |
 | `--reverse` | reads the sheet from its other side |
-| `--z0`, `--z1`, `--um`, `--voxel-um`, `--workers` | the heights to read, the pixel size, the scan's voxel size if its name does not hold it, and threads |
+| `--z0`, `--z1` | the heights to read, in voxels of the scan. `t047.tif` keeps the shape of the whole surface and is 0 outside these heights, so `detour-book` takes it too |
+| `--um`, `--voxel-um`, `--workers` | the pixel size, the scan's voxel size if its name does not hold it, and threads |
 | `--device` | where PyTorch works, such as `cuda` or `cpu` |
 
 - **It gives the answer of the scroll team's own ink program.** We ran both on the same 1.1 cm² with Reader V4: 95% of the pixels differ by at most 1 of 255, and none by more than 8.

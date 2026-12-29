@@ -15,7 +15,7 @@ import imagecodecs
 import numpy as np
 from scipy import ndimage as ndi
 
-from .layers import Flat, nearest_level
+from .layers import Flat, nearest_level, read_surface
 from .numbered import surface
 from .read import nearby
 from .strip import BLACK, FINE, Reading, Strip
@@ -103,7 +103,7 @@ def papyrus(strip: Strip, scan: Prediction, level: int) -> np.ndarray:
     """How bright the papyrus is in the scan, with one pixel for the piece between four points of a turn; 0 where there is none."""
     out = np.zeros((strip.high // FINE, strip.starts[-1] // FINE), np.uint8)
     for turn, top, left in zip(strip.turns, strip.tops, strip.starts):
-        flat, (rows, columns) = Flat(turn.path, level), (n // FINE for n in turn.shape)
+        flat, (rows, columns) = Flat(*read_surface(turn.path), level), (n // FINE for n in turn.shape)
         page = out[top // FINE :, left // FINE :]
         for y in range(0, rows, PART):
             for x in range(0, columns, PART):

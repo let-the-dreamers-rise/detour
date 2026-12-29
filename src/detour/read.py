@@ -24,7 +24,7 @@ from scipy.ndimage import uniform_filter
 
 from .catalog import scroll_name
 from .ink import LAYERS, MODELS, SIDE, Model, weights_file
-from .layers import Flat, between, prepared, scan_options
+from .layers import Flat, between, prepared, read_surface, rows_between, scan_options
 from .lettering import with_foot
 from .tifxyz import surface_area, surface_name
 from .volume import Prediction
@@ -72,16 +72,23 @@ def drawn(ink: np.ndarray, papyrus: np.ndarray, there: np.ndarray, wide: int) ->
 
 
 class Page:
-    """The writing on one surface: a picture that grows from top to bottom while windows of its layers are read."""
+    """The writing on one surface: a picture that grows from top to bottom while windows of its layers are read.
+
+    What lies between two heights is read as it would be in the whole. The picture always has the shape of the whole surface.
+    """
 
     def __init__(self, surface: str, out: str, level: int, heights: tuple[float, float] | None, settings: dict):
-        self.name, self.flat, self.reverse = surface_name(surface), Flat(surface, level, heights), settings["reverse"]
-        self.path, self.work = os.path.join(out, self.name), os.path.join(out, "work", self.name)
+        points, spacing = read_surface(surface)
+        rows = rows_between(points, heights, surface)
+        self.name, self.flat, self.reverse = surface_name(surface), Flat(points, spacing, level), settings["reverse"]
+        self.path, self.work, self.wanted = os.path.join(out, self.name), os.path.join(out, "work", self.name), self.flat.points[rows]
+        self.begin, self.end = int(rows.start / self.flat.step + 1e-6), int((rows.stop - 1) / self.flat.step) + 1  # rows of the picture
         self.size = tuple(max(n, SIDE) for n in self.flat.shape)
-        self.tops, lefts = (places(n, settings["step"]) for n in self.size)
+        tops, lefts = (places(n, settings["step"]) for n in self.size)
+        self.tops = [top for top in tops if self.begin < top + SIDE and top < self.end]
         self.windows = [[left for left in lefts if self._nodes(top, left).mean() >= SOME] for top in self.tops]
-        about = settings | {"surface": hashlib.sha256(self.flat.points.tobytes()).hexdigest(), "shape": list(self.flat.shape)}
-        self.state = self._begun(about) or about | {"rows": 0}
+        about = settings | {"surface": hashlib.sha256(self.wanted.tobytes()).hexdigest(), "shape": list(self.flat.shape)}
+        self.state = self._begun(about) or about | {"rows": self.begin}
         self.layers, self.top = None, 0
         self.sums = np.zeros((2, SIDE, self.size[1]), np.float32)  # of ink times weight, and of weights
 
@@ -133,8 +140,8 @@ class Page:
             windows = np.stack([layers[..., left : left + SIDE] for left in some])
             for left, ink in zip(some, np.mean([model.read(windows) for model in models], axis=0)):
                 self.sums[:, :, left : left + SIDE] += np.stack([ink * WEIGHT, WEIGHT])
-        top, end = self.tops[row], self.tops[row + 1] if row + 1 < len(self.tops) else self.size[0]
-        rows, cols = np.arange(max(top, self.state["rows"]), min(end, self.flat.shape[0])), np.arange(self.flat.shape[1])
+        top, end = self.tops[row], self.tops[row + 1] if row + 1 < len(self.tops) else self.tops[row] + SIDE
+        rows, cols = np.arange(max(top, self.state["rows"]), min(end, self.end)), np.arange(self.flat.shape[1])
         new = not os.path.exists(f"{self.work}.npy")
         picture = np.lib.format.open_memmap(f"{self.work}.npy", "w+" if new else "r+", np.uint8, (2, *self.flat.shape))
         if len(rows) and layers is not None:
@@ -150,19 +157,21 @@ class Page:
         return np.isfinite(between(self.flat.points[..., :1], rows * self.flat.step, cols * self.flat.step)[..., 0])
 
     def finish(self, um: float, scroll: str | None):
-        """Writes the whole picture, once as numbers and once for people, and what it holds."""
+        """Writes the picture as numbers and what was to be read of it for people, and what it holds."""
         picture = np.load(f"{self.work}.npy", mmap_mode="r")
         ink = np.array(picture[0])
         resolution = {"resolution": (1e4 / um, 1e4 / um), "resolutionunit": "CENTIMETER"}
         tifffile.imwrite(f"{self.path}.tif.part", ink, compression="zlib", predictor=True, metadata=None, **resolution)
-        rows, cols = (np.arange(max(n // SMALLER, 1)) * SMALLER for n in ink.shape)
+        high, wide = self.end - self.begin, ink.shape[1]
+        rows, cols = (np.arange(max(n // SMALLER, 1)) * SMALLER for n in (high, wide))
+        rows += self.begin
         few = [np.mean([p[rows[:, None] + i, cols + j] for i, j in np.ndindex(SMALLER, SMALLER)], 0) for p in picture]
         look = drawn(*few, self._there(rows, cols), round(EVEN / um / SMALLER))
         with open(f"{self.path}.jpg", "wb") as f:
             f.write(imagecodecs.jpeg_encode(with_foot(look, ", ".join(filter(None, (scroll, self.name))), um * SMALLER), 90))
         os.replace(f"{self.path}.tif.part", f"{self.path}.tif")
-        found = {"width_mm": ink.shape[1] * um / 1000, "height_mm": ink.shape[0] * um / 1000}
-        found |= {"area_cm2": surface_area(self.flat.points) * (um * 1e-4) ** 2, "ink_cm2": int((ink > 127).sum()) * (um * 1e-4) ** 2}
+        found = {"width_mm": wide * um / 1000, "height_mm": high * um / 1000}
+        found |= {"area_cm2": surface_area(self.wanted) * (um * 1e-4) ** 2, "ink_cm2": int((ink > 127).sum()) * (um * 1e-4) ** 2}
         self._keep(found=found)
         del picture
         os.remove(f"{self.work}.npy")
