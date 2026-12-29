@@ -23,6 +23,8 @@ Counting turns is not new. The official pipeline has neural winding models and a
 - **It checks the count with a barcode.** The same turn has the same pattern of papyrus at every height, so heights can test each other, with no marks and no second model.
 - **It finds the axis with heat.** Other ways to find it exist: `vc_gen_umbilicus`, improved by Jude Wallis, follows the scan's normal grids, and in James Darby's Umbilicus Maker a person clicks it. DETOUR's needs no data but the surface prediction, and works on rolls that are pressed flat or broken open.
 
+The barcode has also shown [where a closed roll was glued together from sheets](results.md#the-sheets-it-was-glued-from): where two sheets overlap there is more papyrus, at every height. In PHerc. 0139 these joins come every 16.5 cm, and lie on the same turns at the top and at the bottom of the scroll. We found them with DETOUR's readings, but no command looks for them yet.
+
 ## Limits
 
 - All commands can only follow what the surface prediction shows. `detour-roll` fills holes up to about 3 mm high or an eighteenth of a turn wide, by letting the sheet settle between its neighbours. On the hand-checked sheet 73% of the filled points lie within 56 µm of the right place and 92% within 140 µm, against 97% and 99% of the seen ones. Every filled point is marked and gets no turn number. Larger holes stay holes, and a sheet that the prediction misses for a long way costs `detour-roll` a turn there.

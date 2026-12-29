@@ -20,6 +20,7 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 **[Walk along the scroll in your browser](https://let-the-dreamers-rise.github.io/detour/)**, and click on a letter to see where in the scan it lies · [The film in full size](https://let-the-dreamers-rise.github.io/detour/unrolling.mp4) · [The scroll as a book](https://let-the-dreamers-rise.github.io/detour/PHerc0139.pdf), one page for each column
 
 - **It finds writing that no published layer has.** In PHerc. 0139 a whole column stands on papyrus that the layers miss, and the turns just outside the last layer are full of writing. A second ink model shows the same letters. [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
+- **It goes on where the published layers end.** They show the top 6.7 cm of PHerc. 0139, which is 17 cm tall. DETOUR has numbered its lowest 5.7 cm too, and there rows of strokes stop 2 cm above the bottom edge, as the lines of a book roll do. The places where the roll was once glued together from sheets lie on the same turns in both parts, so there the papyrus itself confirms the count. [How we checked this](docs/results.md#the-same-scroll-counted-again-and-further-down)
 - **Its turn numbers hold over a distance.** On a hand-checked sheet of PHerc. Paris 4 they are right for 97.5% of the pairs ten turns apart. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces stay on the papyrus.** They put 95.6% of that sheet on the right turn. The two official spiral fits, which had hand marks and a graphics card, reach 96.8% and 99.3%, and run through air five times as often.
 - **The name of a scroll is all it needs.** For 36 scrolls the catalog has the CT scan and the surface prediction that DETOUR works from, and all 13 sealed scrolls of the 2027 Grand Prize are among them. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
@@ -84,6 +85,22 @@ Outside the last layer the roll goes on for some 50 turns. The seven next to it 
 - **None of this is a copy.** We cut the column into 32 pieces and the outer turns into 168, and searched for each of them in the ink pictures of all 37 layers. Of a copy, neighbouring pieces would turn up side by side in one layer. Of these no two do. In the same search 17 of 19 pieces of a published turn were found at their right place.
 - **The writing checks the count.** On the turns that the layers cover its columns follow each other every 7.4 cm, far more evenly than chance would have them. In more than half of all places a turn that was lost or counted twice would break that row, and [we see no break](docs/results.md#the-scroll-as-one-strip-of-text).
 
+### Down to the bottom edge
+
+The 37 layers end 6.7 cm below the top of a scroll that is 17 cm tall. So we counted it again, from nothing but its name, and went on further down. In the top 7.7 cm DETOUR numbered 110 turns with 4,502 cm² of papyrus. On the turns of the layers it gave 97% of the points the same number as the first time. Then come 3.8 cm where the roll is crushed and no count holds. Below them it numbered the lowest 5.7 cm, where nothing is published: 108 turns with 2,847 cm². There it had lost turns in the outer half, and we had to put them back with the help of the barcode, by a step that is not in the commands yet.
+
+![One turn of the lowest part, down to the bottom edge of the scroll: rows of dark strokes, and below them a zone of one centimetre with hardly any. Beside it, how much of the papyrus carries strong ink at each height, on five turns](docs/bottom.jpg)
+
+*a: a turn at the bottom of the scroll, 86 by 69 mm, read with Argus V3. b: how much of the papyrus carries strong ink, by height, on five turns one outside the other.*
+
+- **Rows of strokes, and then a bare margin.** On these five turns the strokes stand in rows 4.6 mm apart, as the published lines do, and stop about 2 cm above the bottom edge. We claim no letters: [the evidence, and what it does not show](docs/results.md#the-lowest-part-of-the-scroll).
+- **The columns go on below the layers.** On the first 12 mm below them their left and right margins run straight on. None of 1,328 other positions fits as well, by a test that we had fixed before. Whether the lines stand where they should is [not decided yet](docs/results.md#below-the-published-layers).
+- **The roll confirms the count by itself.** It was glued together from sheets, and where two of them overlap there is more papyrus. In the top part these joins come every 16.5 cm. The lowest part has them on the same turns and in the same direction, ten of ten between turns 18 and 45. [What that proves](docs/results.md#the-sheets-it-was-glued-from)
+
+![The amount of papyrus along the strip, at every height, for the top 7.7 cm and the lowest 5.7 cm of the scroll: dark vertical lines at the same places in both, 16.5 cm apart](docs/sheets.jpg)
+
+*The amount of papyrus along the strip, dark where there is more, at the height where it lies in the scroll. Marks: the joins of the top part, and the same places over the lowest part. Below: the mean of each part.*
+
 ## How good it is where the answer is known
 
 All data here are Vesuvius Challenge open data. DETOUR has one learned part, a small model that judges how many turns lie between two lines. Wherever the answer is known, that judge had never seen the scroll. [All results in full, and how to repeat them](docs/results.md)
@@ -136,7 +153,7 @@ PHerc. 0211 has a published piece too. In November Priyank Aranke won a First Le
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
-- **Where whole turns are pressed together.** The lower part of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part above, it even pulled a part of that off by a turn.
+- **Where whole turns are pressed together.** The middle of PHerc. 0139 is crushed. Counted by itself, its numbers fall behind those of the published layers by up to four turns, and DETOUR's own check did not notice. Counted together with the good part above, it even pulled a part of that off by a turn. The lowest part of the scroll looks regular again, and there it lost two to five turns further out without noticing.
 - **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. 14 cm down, PHerc. 0211 is folded like an accordion: whole stretches of its sheets lie almost level there, no level cut can follow them, and the count loses its place. DETOUR says so by itself.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other. That shows whether they agree. It does not prove that they are right.
@@ -164,6 +181,8 @@ Counting turns is not new. The official pipeline has neural winding models and a
 - **It counts every line of the surface prediction at once,** 30.5 million of them in PHerc. 0125, on four CPU cores.
 - **It checks the count with a barcode,** with no marks and no second model.
 - **It finds the axis with heat,** from the surface prediction alone.
+
+Its barcode has also shown [where a closed roll was glued together from sheets](docs/results.md#the-sheets-it-was-glued-from), join after join. As far as we know nobody has seen that before in a roll that is still closed, or checked a count with it. The scroll team's code has an experiment that looks for such joins along traced fibres. In DETOUR it is not a command yet.
 
 [What others do instead](docs/how-it-works.md#what-is-new-in-it)
 
