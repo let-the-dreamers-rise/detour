@@ -4,8 +4,9 @@
     python benchmarks/joins.py top lowest
     python benchmarks/joins.py benchmarks/pherc0139_papyrus.npz
 
-`top` and `lowest` are folders that `detour-roll` wrote. The file holds what it measured on both parts of PHerc. 0139, so the last line
-repeats the published numbers in a minute and without a download.
+`top` and `lowest` are folders that `detour-roll` wrote. The file holds what it measured on PHerc. 0139: on the top part, on everything
+below it, and on the lowest part as it was counted before the repair. So the last line repeats the published numbers in a few seconds and
+without a download.
 
 A roll was made of sheets that were glued side by side. Where two of them overlap there is more papyrus, from the top of the roll to its
 bottom. `detour-roll` measures the amount of papyrus at every place of the strip, 72 to a turn, once for every 4.8 mm of height. Joins are

@@ -113,8 +113,8 @@ def test_the_published_numbers_come_out_again():
         found = rows.Rows(list(pictures.values()))
         said[name] = (len(pictures), round(found.score(), 2), round(found.next_line(), 1), *np.round(rows.margin(list(pictures.values())), 3))
     assert said == {
-        "the bottom of PHerc. 0139": (9, 0.39, 4.6, 0.037, 0.117),
-        "those of them that were read after this test was fixed": (4, 0.42, 4.7, 0.058, 0.111),
+        "the bottom of PHerc. 0139": (29, 0.39, 4.7, 0.08, 0.159),
+        "those of them that were read after this test was fixed": (24, 0.4, 4.7, 0.093, 0.167),
         "turns with plain writing, cut off in the middle of it": (4, 0.57, 4.5, 0.247, 0.224),
         "blotches without writing": (3, 0.34, 5.3, 0.351, pytest.approx(np.nan, nan_ok=True)),
     }

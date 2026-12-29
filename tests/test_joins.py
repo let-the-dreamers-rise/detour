@@ -85,4 +85,5 @@ def test_the_published_numbers_come_out_again(capsys):
     said = capsys.readouterr().out
     assert "top: 46 places stand out" in said and "18 pairs of them lie 169 mm apart" in said and "19 joins" in said
     assert "16 of the 18 gaps between them are 169.1 mm long, with a spread of 4.5 mm" in said
-    assert "at the same 19 places the papyrus stands out by 1.00 spreads" in said and "it fits by 15.8" in said
+    assert "all below it: at the same 19 places the papyrus stands out by 1.03 spreads" in said and "it fits by 19.7" in said
+    assert "before the repair: at the same 19 places the papyrus stands out by 0.10 spreads" in said and "it fits by 15.8" in said

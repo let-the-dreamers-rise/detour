@@ -3,8 +3,8 @@
     python benchmarks/rows.py ink/t046.tif ink/t047.tif
     python benchmarks/rows.py benchmarks/pherc0139_rows.npz
 
-The file holds what this script measured on turns at the bottom of PHerc. 0139 and on turns to compare them with, so the second line
-repeats the published numbers in a minute and without a download.
+The file holds what this script measured on 29 turns at the bottom of PHerc. 0139 and on turns to compare them with, so the second
+line repeats the published numbers in two minutes and without a download.
 
 Writing stands in rows. Two pieces of one surface, one to three centimetres apart, then have their ink at the same heights, and again one
 line further up or down. The script cuts every picture into pieces of one centimetre, and says how much better such pieces agree at the
