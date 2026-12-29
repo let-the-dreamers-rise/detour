@@ -29,7 +29,15 @@ from .barcode import (
 from .between import BEYOND, Judge, brightness
 from .catalog import FLAGS, map_and_scan, winding_flags
 from .cut import draw_cut
-from .doubts import adrift, end_turns, kept_numbers, torn_apart, torn_in_words
+from .doubts import (
+    adrift,
+    end_turns,
+    kept_numbers,
+    odds_in_words,
+    torn_apart,
+    torn_in_words,
+)
+from .heights import at_odds, in_heights
 from .lines import UNIT, across_border, expected
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
 from .sense import catalog_sense, runs_down, sense
@@ -318,13 +326,14 @@ class Count:
             return {f"turn_{self.full[0]}": self.alone(self.full[0])["turn"]}
         return self.work.get("turns", make)
 
-    def report(self, turns: dict) -> tuple[list[dict], np.ndarray]:
-        """What each slab's count costs and how much of it is confirmed, and the confirmed share of every turn's places in each slab: slabs x turns.
+    def report(self, turns: dict) -> tuple[list[dict], np.ndarray, dict]:
+        """What each slab's count costs and how much of it is confirmed, the confirmed share of every turn's places in each slab, slabs x turns,
+        and where the heights are at odds over a turn's number.
 
         The other slabs are asked twice, by the turns they have now and by what each shows on its own evidence alone, see
         `barcode.confirmed`. The share is NaN where nothing is seen or there is no other slab to ask.
         """
-        slabs, codes, alone, number = [], [], [], 1 + max(int(v.max()) for v in turns.values())
+        slabs, codes, alone, parts, number = [], [], [], [], 1 + max(int(v.max()) for v in turns.values())
         for k in self.full:
             slab, turn, own = self.slab(k), turns[f"turn_{k}"].astype(int), self.alone(k)
             a, b, d, up, down, link = slab.wishes(self.seam)
@@ -333,6 +342,7 @@ class Count:
             about = {"z": z.tolist(), "lines": len(slab.ring.lines.radius), "cost": cost(turn, a, b, d, up, down)}
             slabs.append(about | {"links_parted": parted, "confirmed": None})
             codes.append([evened(v) for v in slab.codes(turn, self.seam)])
+            parts += in_heights(np.stack(codes[-1]), self.heights[k] * self.scroll.pace)
             by, which = np.unique(turn - own["turn"], return_inverse=True)
             alone.append([evened(v) for v in renumbered(own["codes"], int(by[np.bincount(which, slab.sizes()).argmax()]))])
         shares = np.full((len(self.heights), number), np.nan)
@@ -342,7 +352,7 @@ class Count:
             t = np.arange(len(met)) // PLACES
             seen, agree = (np.bincount(t, v, number)[:number] for v in (met, met & known))
             shares[k] = np.where(seen > 0, agree / np.maximum(seen, 1), np.nan)
-        return slabs, shares
+        return slabs, shares, {"heights_compared": len(parts), "at_odds": at_odds(parts)}
 
     def sheets(self, turns: dict) -> np.ndarray:
         """Radius of every turn at every row and ray in steps of 1 / `FINE` of a unit, 0 where nothing is kept; stays on disk.
@@ -498,7 +508,7 @@ def run(args) -> dict:
     count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
     winding = count.find_winding(args.winds)
     turns = count.together()
-    report, shares = count.report(turns)
+    report, shares, odds = count.report(turns)
     stored = count.sheets(turns)
     kept, begins = kept_numbers(stored, heights, count.rays, args.workers), np.cumsum([0, *map(len, slabs)])
     for k, about in zip(count.full, report):
@@ -513,7 +523,7 @@ def run(args) -> dict:
     out = inputs | winding | {"turns": len(rows), "area_cm2": area}
     sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
     out |= {"area_cm2_filled": filled, "area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
-    out |= {"torn_apart": [[low * pace, high * pace] for low, high in torn_apart(kept, heights)], "slabs": report}
+    out |= {"torn_apart": [[low * pace, high * pace] for low, high in torn_apart(kept, heights)]} | odds | {"slabs": report}
     with open(os.path.join(args.out, "roll.json"), "w") as f:
         json.dump(out, f, indent=2)
     return out
@@ -543,7 +553,7 @@ def main(argv=None) -> int:
     print(f", {out['area_cm2_filled']:.0f} cm2 of it filled in where the map shows none", end="")
     print("" if sure is None else f", {sure:.0f} cm2 of it with a turn that other heights confirm", end="")
     print(f". Largest piece without a gap: {out['area_cm2_of_largest_piece']:.0f} cm2")
-    for doubt in [*adrift(out["slabs"]), *torn_in_words(out["torn_apart"])]:
+    for doubt in [*adrift(out["slabs"]), *torn_in_words(out["torn_apart"]), *odds_in_words(out["at_odds"])]:
         print(doubt)
     return 0
 

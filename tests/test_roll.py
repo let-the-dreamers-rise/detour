@@ -195,14 +195,14 @@ def test_a_mistake_that_all_slabs_share_is_not_confirmed(counted, tmp_path, monk
 
 
 def test_a_slab_with_other_numbers_is_named(counted, tmp_path, monkeypatch, capsys):
-    """By its innermost turn, and by its borders, across which no sheet keeps its number. Within it every sheet is followed well."""
+    """By its innermost turn, by its borders, across which no sheet keeps its number, and by its papyrus. Within it every sheet is followed well."""
     _, args, out = counted
     with open(f"{out}/roll.json") as f:
-        found = json.load(f)
-    found, torn = found["slabs"], found["torn_apart"]
-    first = first_turn(out)
+        report = json.load(f)
+    found, first = report["slabs"], first_turn(out)
     assert [(s["innermost_turn"], s["outermost_turn"]) for s in found] == [(first, first + TURNS - 1)] * 3
-    assert min(s["keep_their_number"] for s in found) > 0.99 and torn == []
+    assert min(s["keep_their_number"] for s in found) > 0.99 and report["torn_apart"] == []
+    assert report["heights_compared"] == 3 and report["at_odds"] == []
 
     monkeypatch.setattr(slabs, "ROWS", 64)
     monkeypatch.setattr(slabs, "PART", 32)
@@ -217,10 +217,11 @@ def test_a_slab_with_other_numbers_is_named(counted, tmp_path, monkeypatch, caps
     assert roll.main([*args[: args.index("-o")], "-o", str(tmp_path / "off"), "--workers", "2"]) == 0
     said = capsys.readouterr().out.strip().splitlines()
     low, high = found[1]["z"]
-    assert len(said) == 4 and said[1].startswith(f"From z {low:.0f} to {high:.0f} the innermost turn is {first + 6}, at other heights {first}.")
+    assert len(said) == 5 and said[1].startswith(f"From z {low:.0f} to {high:.0f} the innermost turn is {first + 6}, at other heights {first}.")
     assert said[1].endswith("probably numbered 6 too high.")
     assert said[2].startswith(f"Between z {found[0]['z'][1]:.0f} and {low:.0f} most sheets don't keep their number")
     assert said[3].startswith(f"Between z {high:.0f} and {found[2]['z'][0]:.0f} most sheets don't keep their number")
+    assert said[4].startswith(f"From z {low:.0f} to {high:.0f}, turns ") and said[4].endswith("at other heights. So they are probably numbered 6 too high.")
 
 
 def test_a_cut_through_every_slab_shows_the_turns_in_their_colours(counted):

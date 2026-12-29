@@ -1,7 +1,8 @@
 """What a finished count says against itself, where nobody knows the answer.
 
 The sheet has one inner edge, which runs along the whole height of the roll, so the innermost turn has the same number at every
-height. And a sheet keeps its number on its way up. A mistake that goes through all heights alike breaks neither rule.
+height. A sheet keeps its number on its way up. And the papyrus of a turn looks alike at all heights (`heights.py`). A mistake
+that goes through all heights alike breaks none of these rules.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,7 @@ ASKED = 8  # rays of which one is followed from row to row
 NEAR = 12.0  # units, 0.11 mm: how far from a point its sheet is looked for in the next row
 TORN = 0.5  # share of the followed points: where fewer keep their number, the rows are torn apart
 APART = 16  # rows, 1.2 mm: torn places that lie closer together than this are named as one
+NAMED = 5  # areas with other numbers than at the other heights that are described, the largest ones
 
 
 def end_turns(stored) -> tuple[int | None, int | None]:
@@ -83,3 +85,17 @@ def torn_in_words(places: list) -> list[str]:
         "So a turn may have another number on either side of this place."
         for low, high in places
     ]
+
+
+def odds_in_words(areas: list) -> list[str]:
+    """What to say of the areas whose papyrus looks like that of another turn at the other heights, see `heights.at_odds`."""
+    said = []
+    for about in areas[:NAMED]:
+        (low, high), (first, last), short = about["z"], about["turns"], about["short"]
+        said.append(
+            f"From z {low:.0f} to {high:.0f}, turns {first} to {last} look like turns {first + short} to {last + short} at other heights. "
+            f"So they are probably numbered {abs(short)} too {'low' if short > 0 else 'high'}."
+        )
+    if len(areas) > NAMED:
+        said.append(f"{len(areas) - NAMED} smaller areas like these are listed in roll.json, under at_odds.")
+    return said

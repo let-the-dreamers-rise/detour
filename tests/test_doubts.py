@@ -1,4 +1,4 @@
-"""What a count says against itself: a core that begins elsewhere, and sheets that change their number from row to row."""
+"""What a count says against itself: a core that begins elsewhere, sheets that change their number from row to row, heights at odds."""
 
 import numpy as np
 import pytest
@@ -6,9 +6,11 @@ import pytest
 from detour.axis import Axis
 from detour.doubts import (
     APART,
+    NAMED,
     adrift,
     end_turns,
     kept_numbers,
+    odds_in_words,
     torn_apart,
     torn_in_words,
 )
@@ -100,3 +102,14 @@ def test_the_ends_of_a_slab_are_turns_that_meet_many_of_its_rays(stored):
 def test_only_a_core_that_begins_elsewhere_is_doubted(first, off):
     report = [{"z": [1000.0 * k, 1000.0 * k + 990], "innermost_turn": t} for k, t in enumerate(first)]
     assert [int(said.split()[2]) // 1000 for said in adrift(report)] == off
+
+
+def test_areas_at_odds_are_told_with_their_place_and_what_to_add():
+    areas = [{"z": [100, 200], "turns": [8, 15], "short": 1, "cells": 9}, {"z": [300, 400], "turns": [40, 43], "short": -2, "cells": 3}]
+    assert odds_in_words(areas) == [
+        "From z 100 to 200, turns 8 to 15 look like turns 9 to 16 at other heights. So they are probably numbered 1 too low.",
+        "From z 300 to 400, turns 40 to 43 look like turns 38 to 41 at other heights. So they are probably numbered 2 too high.",
+    ]
+    assert odds_in_words([]) == [] and len(odds_in_words(areas[:1] * NAMED)) == NAMED
+    many = odds_in_words(areas[:1] * (NAMED + 2))
+    assert len(many) == NAMED + 1 and many[-1].startswith("2 smaller areas")

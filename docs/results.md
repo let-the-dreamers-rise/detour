@@ -127,16 +127,16 @@ Below the layers one more piece is published, the title of the scroll. It ends 8
 
 That is more than a square metre of papyrus, with one row of turn numbers from the upper edge to the lower.
 
-**It took a repair.** Counted slab by slab, the crushed part loses turns where sheets are pressed together, and the parts below it were one to five turns off as well. DETOUR's own checks did not notice. But a turn keeps its amount of papyrus over the whole height of a scroll, so the [barcode](how-it-works.md) can say which turn at one height is which turn at another. We took off what all turns have in common in the same direction, compared the heights with each other, and gave the places where they disagree back to the count, as links between them. We did that twice. No command does it yet.
+**It took a repair.** Counted slab by slab, the crushed part loses turns where sheets are pressed together, and the parts below it were one to five turns off as well. The checks that DETOUR had then did not notice. But a turn keeps its amount of papyrus over the whole height of a scroll, so the [barcode](how-it-works.md) can say which turn at one height is which turn at another. We took off what all turns have in common in the same direction, compared the heights with each other, and gave the places where they disagree back to the count, as links between them. We did that twice. `detour-roll` now finds such places by itself, but it does not mend them yet.
 
 **How sure are these numbers?** Hardly any published piece can check them down there, so the scroll has to do it itself.
 
-- **Every centimetre of height against every other one.** First we tried this comparison where the mistakes are known. Counted one by one, the four slabs of the upper part make mistakes, and the joint count says where. On the turns 8 to 67 the comparison names 98% of the 170 places that are wrong, 94% of them with the right number of turns, and none of the 226 that are right. A place is four turns by a quarter of the circle by one centimetre of height. What it knows about papyrus it has learned from this scroll.
-- **All heights agree** on the turns 8 to 67 of the final count: the same comparison names nothing there any more. Only the lowest 2 cm are less sure. There it holds on the turns 12 to 43, and mostly to turn 55.
+- **Every centimetre of height against every other one.** With this comparison `detour-roll` now checks every count, and we [tried it where the mistakes are known](#how-well-detour-finds-its-own-mistakes). On the turns 8 to 67 of the final count it names nothing. Only the lowest 2 cm are less sure. There the heights agree on the turns 12 to 43, and mostly to turn 55.
+- **It names one mistake further out.** In the lowest 3.5 cm the turns 68 to 75 are numbered one too low.
 - **Step by step from edge to edge.** We also compared every 5 mm of height with the next 5 mm, in 35 steps. On the turns 8 to 90 the barcode can tell at 82% of the places, and 99% of these keep their number.
 - **The [glued joins](#the-sheets-it-was-glued-from)** stand at the same places of the strip at every height, out to turn 56. The barcode reads the amount of papyrus too, so this check is not fully independent.
 - **The title** is the only published piece that crosses from the upper part into the lower. It lies on the turns 11.5 to 13.9. Below the border 96% of the points that we can place lie on one sheet. Above it, in the last 5 mm of the upper part, only 39% have the number that fits. 48% are one turn too low there, and 13% two. So near the core the two parts do not fit together everywhere, and this place was too small for the comparison of the heights to notice.
-- **Where it is weak.** Beyond turn 67 not all heights agree any more. And where the crushed part is tangled, lines are missing or were filled in.
+- **Where it is weak.** Beyond turn 75 the comparison can tell less and less, and from turn 96 on hardly anything. And where the crushed part is tangled, lines are missing or were filled in.
 
 ### Below the published layers
 
@@ -292,7 +292,7 @@ We counted PHerc. 0211 from z 1,702 to 18,398, which is 15.6 of the 17 cm of pap
 - **The barcode** ([step 7](how-it-works.md)) confirms 569 cm², all of it between 4.7 and 8.6 cm below the top.
 - **The one published piece** of this scroll, [more on it below](#pherc-0211-rows-of-strokes-beside-the-first-letters), has 68% of its area on one of DETOUR's sheets. A count of the 3.8 cm round it alone gave the same answer.
 
-`detour-roll` finds the first two by itself and says so when it is done.
+`detour-roll` finds the first two by itself and says so when it is done. [How well it finds its own mistakes](#how-well-detour-finds-its-own-mistakes)
 
 ### The others, a few millimetres each
 
@@ -353,10 +353,30 @@ What does not:
 
 We also read 27 turns in the 5 mm below (z 9,941 to 10,445), and there we saw only blotches.
 
+## How well DETOUR finds its own mistakes
+
+When `detour-roll` is done, it [asks three questions about its own count](commands.md#count-the-turns-of-a-scroll). The first two find the places where a count breaks: a slab whose innermost turn has another number, and a height across which most sheets do not keep theirs. On PHerc. 0211 they name exactly its [two bad places](#pherc-0211-nearly-the-whole-scroll). But they are blind to a mistake that creeps in over many rows, and to one that stays within a part of the roll.
+
+The third question is for those: does a turn look the same at every height? DETOUR compares every 9.6 mm of the height with all the others. Where a group of turns looks like other turns at most of the other heights, it names them and says how many turns they are off. We tried this where the mistakes are known:
+
+| The count | Wrong places that it names | Right places that it blames |
+|---|---|---|
+| PHerc. 0139, seven counts with one wrong slab each, turns 8 to 67 | 385 of 389, 367 of them with the right number of turns | 10 of 290 |
+| the same, turns 68 to 79 | 11 of 59 | 1 of 17 |
+| the same, from turn 80 on | none | none |
+| PHerc. 1447 with 45 planted mistakes, turns 56 to 87 | most of each | none |
+| the same, turns 40 to 55 | about half of each | none |
+| the same, turns 8 to 39 | none | none |
+| PHerc. 1447 as we counted it | | none |
+
+A place is four turns by a quarter of the circle by 9.6 mm of height. In each of the seven counts one slab of 19 mm has the numbers that it gets when it is counted alone, moved by up to three turns, and all other heights have those of the final count. PHerc. 1447 is a sealed scroll of which we counted 3 cm, just enough for three heights. There we moved one height at a time by one or two turns, 16 turns wide. Further in only two of its three heights can be compared, and of two that differ nobody can say which one is right. So DETOUR says nothing there. It can also miss a small mistake: in one of our trials a patch on a quarter of the circle, one turn off in 19 mm of the height, went unnamed. What it knows about papyrus it has learned from PHerc. 0139.
+
+**It found a mistake that we had missed.** On [the whole of PHerc. 0139](#the-whole-scroll-from-edge-to-edge) it names the turns 68 to 75 in the lowest part of the scroll, as one too low. We looked at them again, 1.2 mm by 1.2 mm, and it is right: between 13.6 and 13.9 cm below the top their numbers drop by one, and stay there down to the lower edge. Our comparison of every 5 mm with the next 5 mm had passed over it, because the change runs slantwise through one of these steps, and such a stretch looks like both its neighbours. It also names the turns 68 to 71 in the top 1.9 cm. There two ways of looking contradict each other, and we do not know which one is right. Nothing that we have read lies in either place.
+
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
-- **Where whole turns are pressed together.** The middle of PHerc. 0139 is crushed. We counted 3.8 cm of it by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode check](how-it-works.md) did not notice. Nor does it help to count the good heights above along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the upper 5.7 cm alone is in step with all 37 layers. So if a part of a scroll is crushed, leave it out with `--z0` and `--z1`. The lowest 5.7 cm, below the crushed part, look regular again, and there too DETOUR lost two to five turns without noticing. When all heights are [compared with each other](#the-whole-scroll-from-edge-to-edge) such places show, and the count can be mended there. But the commands do not do that yet.
+- **Where whole turns are pressed together.** The middle of PHerc. 0139 is crushed. We counted 3.8 cm of it by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode](how-it-works.md) of whole slabs did not notice. Nor does it help to count the good heights above along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the upper 5.7 cm alone is in step with all 37 layers. So if a part of a scroll is crushed, leave it out with `--z0` and `--z1`. The lowest 5.7 cm, below the crushed part, look regular again, and there too DETOUR lost two to five turns. `detour-roll` now compares all heights with each other and [names such places](#how-well-detour-finds-its-own-mistakes). With links between the heights [they can be mended](#the-whole-scroll-from-edge-to-edge), but it does not do that by itself yet.
 - **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll) the roll is folded like an accordion: its sheets lie almost level there, and the count loses its place.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.
 - **Where nothing can check it.** DETOUR compares different heights of a scroll with each other ([step 7](how-it-works.md)). That shows whether they agree. It does not prove that they are right.
