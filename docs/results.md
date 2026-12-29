@@ -153,15 +153,17 @@ We claim no letters here, and no papyrologist has looked.
 
 A papyrus roll was made of many sheets, glued side by side. Where two of them overlap there is more papyrus, from the top of the roll to the bottom. DETOUR's barcode reads the amount of papyrus at every place of the strip. So the joins should show in it, and they do:
 
-![The amount of papyrus along the strip, at every height, for the top 7.7 cm and the lowest 5.7 cm of the scroll: dark vertical lines at the same places in both, 16.5 cm apart](sheets.jpg)
+![The amount of papyrus along the strip, at every height, for the top 7.7 cm and the lowest 5.7 cm of the scroll: dark vertical lines at the same places in both, typically 16.9 cm apart](sheets.jpg)
 
-*The amount of papyrus along the strip, dark where there is more. Above: at the height where it lies in the scroll. Below: the mean of each of the two parts. The marks stand at the 20 joins that we found in the top part, and at the same places over the lowest part.*
+*The amount of papyrus along the strip, dark where there is more. Above: at the height where it lies in the scroll. Below: the mean of each of the two parts. The marks stand at the 19 joins of the top part, and at the same places over the lowest part.*
 
-- **In the top part** 20 places stand out in at least 12 of 16 bands of height, between turns 19 and 65. Of the 19 gaps between them 17 are 165 ± 4 mm long. The other two lie side by side and are 119 and 154 mm long, so there may be two narrower sheets. A row as even as this comes by chance once in 4,000 times.
-- **The lowest part has them on the same turns.** Between turns 18 and 45 all ten joins of the top part are there again, in the same direction from the axis, in each of the three slabs that we counted. 3.8 cm of crushed papyrus lie between the two parts. None of 200,000 random positions agrees as well.
-- **Is that only because the barcode helped with the repair?** It could be, since it reads the amount of papyrus too. So we looked at the count of the lowest part before any repair. There the number of a turn may be off, but not its direction. The joins stand in the right direction there as well (by chance 1 in 260 for the first five, 1 in 360 for the next four).
-- **What it is good for.** The joins are a ruler inside the roll. They can check a count without ink and without any published piece, also between two parts that do not touch. DETOUR does not do this by itself yet.
-- **What is open.** Further out than turn 57 we do not see the joins in the lowest part, and further out than turn 66 not at all. In the scan itself a doubled sheet is plain to see at some of them, but an automatic measurement of the thickness at ten of them did not settle it.
+[`benchmarks/joins.py`](../benchmarks/joins.py) looks for them by one rule, over the whole strip. It takes the places where the papyrus stands out most, and asks which distance is commonest among them. A join is a place that has a neighbour at this distance and stands out at three quarters of the heights or more.
+
+- **The top part has 19 joins,** between turns 19 and 65. 46 places stand out along its strip, and 18 pairs of them lie 169 mm apart, give or take 8. With as many places at random the commonest distance typically has 9 pairs, and in 4,000 tries never more than 14. Of the 18 gaps between the joins 16 are 169 ± 4.5 mm long. The other two are 156 and 278 mm. In the long one another strong place stands 120 mm from one join and 159 mm from the other, so two of the sheets may have been narrower.
+- **The lowest part has them at the same places.** 3.8 cm of crushed papyrus lie between the two parts, and still the lowest one has more papyrus at these 19 places too: by 1.0 spreads in the mean, where 19 places at random have 0.0 ± 0.13. In 200,000 tries they never come near it (0.7 at most).
+- **Is that only because the barcode helped with the repair?** It could be, since it reads the amount of papyrus too. So the script also takes the count of the lowest part as it was before any repair. There the number of a turn may be off by whole turns, but not its direction from the axis. If it may be off, the joins fit there as well, and better than at random directions in all of 20,000 tries that had the same freedom. They even say by how much that count was off: two turns too many inside turn 33, one too many from there to turn 52, one too few at turns 54 and 56. At 12 of these 14 joins that is just what the repair had found. Further out, where the lowest part does not show the joins, it is not.
+- **What it is good for.** The joins are a ruler inside the roll. They can check a count without ink and without any published piece, also between two parts that do not touch. The script does it for any count that `detour-roll` wrote, but DETOUR does not do it by itself yet.
+- **What is open.** Further out than turn 58 we do not see the joins in the lowest part, and further out than turn 66 not at all. In the scan itself a doubled sheet is plain to see at some of them, but an automatic measurement of the thickness at ten of them did not settle it. In the sealed PHerc. 0211 a few places stand out at every height, but they are not evenly spaced.
 
 The scroll team's code has an experiment that looks for such joins along traced fibres (`fiber_uv_kollesis.py`). As far as we know nobody has shown the joins of a closed roll in a row before, or checked a count with them.
 
@@ -365,6 +367,12 @@ For PHerc. 0139 take the command [for that scroll](commands.md#count-the-turns-o
 detour-where strip $(cat benchmarks/pherc0139_layers.txt) -o layers
 detour-book strip --published -o book
 python benchmarks/columns.py strip book
+```
+
+The joins of [the glued sheets](#the-sheets-it-was-glued-from) take a few seconds and no download, because what DETOUR measured on both parts of PHerc. 0139 lies in the repository. With one or more folders that `detour-roll` wrote in place of the file, the script looks for the joins of another scroll:
+
+```bash
+python benchmarks/joins.py benchmarks/pherc0139_papyrus.npz
 ```
 
 The axes are compared by [`benchmarks/known_axis.py`](../benchmarks/known_axis.py), which takes a surface prediction, its scan and any number of umbilicus files.

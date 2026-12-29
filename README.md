@@ -95,11 +95,11 @@ The 37 layers end 6.7 cm below the top of a scroll that is 17 cm tall. So we cou
 
 - **Rows of strokes, and then a bare margin.** On these five turns the strokes stand in rows 4.6 mm apart, as the published lines do, and stop about 2 cm above the bottom edge. We claim no letters: [the evidence, and what it does not show](docs/results.md#the-lowest-part-of-the-scroll).
 - **The columns go on below the layers.** On the first 12 mm below them their left and right margins run straight on. None of 1,328 other positions fits as well, by a test that we had fixed before. Whether the lines stand where they should is [not decided yet](docs/results.md#below-the-published-layers).
-- **The roll confirms the count by itself.** It was glued together from sheets, and where two of them overlap there is more papyrus. In the top part these joins come every 16.5 cm. The lowest part has them on the same turns and in the same direction, ten of ten between turns 18 and 45. [What that proves](docs/results.md#the-sheets-it-was-glued-from)
+- **The roll confirms the count by itself.** It was glued together from sheets, and where two of them overlap there is more papyrus. In the top part a script finds 19 such joins, typically 16.9 cm apart. The lowest part has more papyrus at the same places of the strip, and in 200,000 tries random places never agree as well. [What that proves](docs/results.md#the-sheets-it-was-glued-from)
 
-![The amount of papyrus along the strip, at every height, for the top 7.7 cm and the lowest 5.7 cm of the scroll: dark vertical lines at the same places in both, 16.5 cm apart](docs/sheets.jpg)
+![The amount of papyrus along the strip, at every height, for the top 7.7 cm and the lowest 5.7 cm of the scroll: dark vertical lines at the same places in both, typically 16.9 cm apart](docs/sheets.jpg)
 
-*The amount of papyrus along the strip, dark where there is more, at the height where it lies in the scroll. Marks: the joins of the top part, and the same places over the lowest part. Below: the mean of each part.*
+*The amount of papyrus along the strip, dark where there is more, at the height where it lies in the scroll. Marks: the 19 joins of the top part, and the same places over the lowest part. Below: the mean of each part.*
 
 ## How good it is where the answer is known
 
