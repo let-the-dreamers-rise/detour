@@ -93,6 +93,15 @@ def evened(window: np.ndarray) -> np.ndarray:
     return ((values - centre) / next(s for s in spreads if s >= 1e-6)).astype(np.float32)[window]
 
 
+def short_numbers(about: str = "/proc/cpuinfo") -> bool:
+    """Whether the processor itself works with 16-bit numbers, as far as Linux tells. On one that doesn't, PyTorch can stop the program."""
+    try:
+        with open(about) as f:
+            return "bf16" in f.read()
+    except OSError:  # Windows and macOS have no such file
+        return False
+
+
 class Model:
     """The forward pass of a published model, on the graphics card if there is one, else with so many `threads`."""
 
@@ -116,6 +125,8 @@ class Model:
 
     def _settle(self, exact: dict[str, torch.Tensor]):
         """Takes the weights in the kind of number that this computer works out faster; the letters come out the same."""
+        if self.device == "cpu" and not short_numbers():
+            return self._take(exact, torch.float32)
         seconds, small = {}, np.random.default_rng(0).integers(0, 255, (1, LAYERS, 128, 128), np.uint8)
         for kind in (torch.float32, torch.bfloat16):
             self._take(exact, kind)

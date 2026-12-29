@@ -36,7 +36,10 @@ def test_windows_are_evened_as_the_models_know_them(name):
     assert np.abs(ink.evened(window) - plainly(window)).max() < 1e-5
 
 
-@pytest.mark.parametrize("kind", ["float32", "bfloat16"])
+SHORT = pytest.param("bfloat16", marks=pytest.mark.skipif(not ink.short_numbers(), reason="this processor has no 16-bit numbers"))
+
+
+@pytest.mark.parametrize("kind", ["float32", SHORT])
 def test_the_forward_pass_gives_what_the_scroll_projects_own_network_gives(tmp_path, monkeypatch, kind):
     monkeypatch.setattr(ink.Model, "_settle", lambda self, exact: self._take(exact, getattr(torch, kind)))
     window, expected = REFERENCE["window"], REFERENCE["ink"]
@@ -45,6 +48,24 @@ def test_the_forward_pass_gives_what_the_scroll_projects_own_network_gives(tmp_p
     assert model.blocks == [1, 2, 1] and expected.std() > 0.05
     assert np.abs(found[[0, 2]] - expected).max() < (1e-5 if kind == "float32" else 0.02)
     assert np.abs(found[1] - expected).max() > 0.1  # so the reference would show it if rows were mixed up
+
+
+@pytest.mark.parametrize("has", [True, False])
+def test_16_bit_numbers_are_tried_only_on_a_processor_that_has_them(tmp_path, monkeypatch, has):
+    """On a Windows machine of GitHub's they stopped the whole program with an illegal instruction."""
+    tried, take = [], ink.Model._take
+    monkeypatch.setattr(ink, "short_numbers", lambda: has)
+    monkeypatch.setattr(ink.Model, "_take", lambda self, exact, kind: tried.append(kind) or take(self, exact, torch.float32))
+    ink.Model(small_model(tmp_path), device="cpu")
+    assert torch.float32 in tried and (torch.bfloat16 in tried) == has
+
+
+@pytest.mark.parametrize(("flags", "has"), [("fpu avx512_bf16 amx_tile", True), ("fpu avx2 avx512f avx512_vnni", False), ("fphp bf16 i8mm", True), (None, False)])
+def test_the_processor_tells_whether_it_has_16_bit_numbers(tmp_path, flags, has):
+    about = tmp_path / "cpuinfo"
+    if flags:
+        about.write_text(f"processor : 0\nflags : {flags}\n")
+    assert ink.short_numbers(str(about)) == has
 
 
 def test_the_model_keeps_its_exact_weights_whichever_number_is_faster(tmp_path):
