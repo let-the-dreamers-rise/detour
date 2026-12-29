@@ -144,8 +144,8 @@ Below the top 7.7 cm the roll is crushed for 3.8 cm, and no count of ours holds 
 
 *a: one of the first five, 86 by 69 mm, down to its lowest papyrus. Dark is what Argus V3 takes for ink. b: the share of the papyrus with strong ink at each height, for the first five together (bars) and for each of them alone (lines). The tinted zone lies 1 to 2 cm above the lowest papyrus.*
 
-- **The strokes stand in rows.** Pieces of a turn that lie 1 to 3 cm apart have their ink at the same heights, and again 4.6 mm further up or down. That is the line distance of the published text. Each of the nine alone shows it too, at 4.4 to 4.9 mm. The score of the four blind ones together is 0.42, and with the pieces moved up or down at random it is 0 ± 0.04, 0.18 at most in 9,999 draws. The first five have 0.37. The turns with plain writing in the top part, the found column and three outer turns, reach 0.57. But the score alone proves nothing: three turns with blotches and no writing reach 0.34. What they lack is the distance of 4.6 mm.
-- **Below the rows there is less ink,** as in the lower margin of a book roll. From 1 to 2 cm above the lowest papyrus 3.7% of the papyrus carries strong ink, and from 2.5 to 6.5 cm 11.7%. Eight of the nine show it. It was plainer on the first five (2.1% against 12.2%) than it is on the four blind ones (5.8% against 11.1%). In the last centimetre, at the broken edge, there are dark blotches again.
+- **The strokes stand in rows.** Pieces of a turn that lie 1 to 3 cm apart have their ink at the same heights, and again 4.6 mm further up or down. That is the line distance of the published text. Each of the nine alone shows it too, at 4.4 to 4.9 mm. The score of the four blind ones together is 0.42, and with the pieces moved up or down at random it is 0 ± 0.04, and 0.19 at most in 100,000 tries. The first five have 0.37. The turns with plain writing in the top part, the found column and three outer turns, reach 0.57. But the score alone proves nothing: three turns with blotches and no writing reach 0.34. What they lack is the distance of 4.6 mm.
+- **Below the rows there is less ink,** as in the lower margin of a book roll. From 1 to 2 cm above the lowest papyrus 3.7% of the papyrus carries strong ink, and from 2.5 to 6.5 cm 11.7%. Eight of the nine show it. It was plainer on the first five (2.1% against 12.2%) than it is on the four blind ones (5.8% against 11.1%). The four turns with plain writing, whose surfaces end in the middle of the text, show nothing of the kind: 24.7% in the same zone above their lower edge, and 22.4% further up. In the last centimetre, at the broken edge, there are dark blotches again.
 
 We claim no letters here, and no papyrologist has looked.
 
@@ -373,6 +373,12 @@ The joins of [the glued sheets](#the-sheets-it-was-glued-from) take a few second
 
 ```bash
 python benchmarks/joins.py benchmarks/pherc0139_papyrus.npz
+```
+
+The [rows of strokes at the bottom of that scroll](#the-lowest-part-of-the-scroll) take a minute and no download either. The file holds how much ink the nine turns carry at each height, and the same for the seven turns that they are compared with. With pictures that `detour-read` made in place of the file, the script asks other surfaces the same questions:
+
+```bash
+python benchmarks/rows.py benchmarks/pherc0139_rows.npz
 ```
 
 The axes are compared by [`benchmarks/known_axis.py`](../benchmarks/known_axis.py), which takes a surface prediction, its scan and any number of umbilicus files.
