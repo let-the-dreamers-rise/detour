@@ -117,7 +117,7 @@ The new count begins at another turn near the core, so its numbers are those of 
 
 ### Below the published layers
 
-A column of writing runs from near the top of a scroll to near its bottom. So every column that the layers show must go on below them. `detour-where --missing` cut out the papyrus between their lower edge and the end of the count, on 44 turns, and laid it flat. Argus V3 has read 26 of these pieces so far.
+A column of writing runs from near the top of a scroll to near its bottom. So every column that the layers show must go on below them. `detour-where --missing` cut out the papyrus between their lower edge and the end of the count, on 44 turns, and laid it flat. Argus V3 has read 38 of these pieces so far.
 
 ![Two turns of PHerc. 0139 from 5 to 7.7 cm below the top of the scroll: above, the published ink; below it, the ink that was read here, with rows of strokes that go on](below.jpg)
 
@@ -379,6 +379,12 @@ The [rows of strokes at the bottom of that scroll](#the-lowest-part-of-the-scrol
 
 ```bash
 python benchmarks/rows.py benchmarks/pherc0139_rows.npz
+```
+
+The [two tests below the published layers](#below-the-published-layers) take a second. The file holds the ink of the first 22 pieces and of the published layers above them. With the folder of a strip and that of its book in place of the file, the script asks another scroll:
+
+```bash
+python benchmarks/below.py benchmarks/pherc0139_below.npz
 ```
 
 The axes are compared by [`benchmarks/known_axis.py`](../benchmarks/known_axis.py), which takes a surface prediction, its scan and any number of umbilicus files.
