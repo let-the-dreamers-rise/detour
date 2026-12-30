@@ -109,6 +109,22 @@ def again(counted, folder, monkeypatch, change, without=(), more=()):
     return table(new)
 
 
+def test_surfaces_are_written_smooth(counted, tmp_path, monkeypatch):
+    winds, _, out = counted
+    monkeypatch.setattr(roll, "smoothed", lambda points, *_: points)
+    rows = again(counted, tmp_path, monkeypatch, lambda work: None)
+
+    def off(folder, turn):
+        """How far the points lie outside of their papyrus, in units."""
+        r, a = seen_from_the_axis(surface(f"{folder}/turns/t{turn:03.0f}"))
+        return (r - radius(turn - rows[0]["turn"], a, winds))[8:-8, 8:-8]  # points nearer to an edge stay where they were
+
+    for row in rows[1:-1]:
+        rough, smooth = off(tmp_path / "out", row["turn"]), off(out, row["turn"])
+        assert np.nanstd(np.diff(smooth, axis=0)) < 0.5 * np.nanstd(np.diff(rough, axis=0))
+        assert np.nanmean(np.abs(smooth)) < np.nanmean(np.abs(rough)) + 0.02
+
+
 def changed(path, **changes):
     """Changes some arrays of a file: `changes` holds a function for each."""
     with np.load(path) as f:

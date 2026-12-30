@@ -64,13 +64,15 @@ from .slabs import (
     slab_heights,
 )
 from .spiral import fit_level, numbered_points, write_fit_inputs, write_numbers
-from .tifxyz import even_columns, frame, surface_area, write_surface
+from .tifxyz import even_columns, frame, smoothed, surface_area, write_surface
 from .turns import Wishes, cost
 from .umbilicus import find_axis
 from .volume import web_address
 from .windings import write_windings
 
 CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
+AROUND = 8  # points of a surface on each side of one, 0.6 mm, by which that one is smoothed
+MOST = 2.0  # units, 19 µm, by which smoothing moves a point at most
 OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
@@ -459,6 +461,7 @@ def write_roll(args, scroll: Scroll, rays: Rays, slabs: list, stored, seam: int,
             continue
         layers = np.dstack([points, turn >= FILLED, np.broadcast_to(np.arange(RAYS + 1), turn.shape)])[::-seam, ::-seam]
         even = even_columns(layers, SPACE)
+        even[..., :3] = smoothed(even[..., :3], AROUND, MOST)
         size = surface_area(even[..., :3], 2)
         area = size * (UNIT * 1e-4) ** 2
         if area < SMALL:

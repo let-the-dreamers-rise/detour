@@ -2,11 +2,11 @@
 
 <img src="docs/logo.svg" alt="The sign of DETOUR: a rolled sheet, seen from its end, that goes round a place where two sheets touch" width="96" align="right">
 
-**From a CT scan to a book.** A scroll is one long sheet, wound up, and its text stands on that sheet in columns. DETOUR takes the CT scan of a scroll that is still rolled up, counts the turns of the roll, finds the papyrus that nobody has traced yet, and reads the ink on it. Then it puts everything that was ever read of this scroll in its place and writes it as a book, one page for each column, and as a page on which you can walk along the scroll in your browser. It needs no marks made by hand and no graphics card.
+**From a CT scan to a book.** A scroll is one long sheet, wound up, and its text stands on that sheet in columns. DETOUR takes the CT scan of a scroll that is still rolled up, counts the turns of the roll, finds the papyrus that the published layers leave out, and reads the ink on it. Then it puts everything that was ever read of this scroll in its place and writes it as a book, one page for each column, and as a page on which you can walk along the scroll in your browser. It needs no marks made by hand and no graphics card.
 
 ```bash
 detour-roll PHerc0139 -o strip                            # give every piece of papyrus the number of its turn
-detour-where strip --published --missing -o addresses     # which papyrus has nobody traced yet?
+detour-where strip --published --missing -o addresses     # which papyrus is in no published layer?
 detour-read addresses/missing -o ink                      # what is written on it?
 detour-book strip --published --read addresses/missing ink -o book    # everything that was read, in its place
 ```
@@ -19,10 +19,11 @@ detour-book strip --published --read addresses/missing ink -o book    # everythi
 
 **[Walk along the scroll in your browser](https://let-the-dreamers-rise.github.io/detour/)**, and click on a letter to see where in the scan it lies · [The film in full size](https://let-the-dreamers-rise.github.io/detour/unrolling.mp4) · [The scroll as a book](https://let-the-dreamers-rise.github.io/detour/PHerc0139.pdf), one page for each column
 
-- **It finds writing that no published layer has.** In PHerc. 0139 a whole column stands on papyrus that the layers miss, and the turns just outside the last layer are full of writing. A second ink model shows the same letters. [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
-- **It has numbered a whole scroll, from edge to edge.** The published layers show the top 6.7 cm of PHerc. 0139. DETOUR's strip runs over all of its 17.3 cm: 10,343 cm² of papyrus, more than a square metre, with one row of turn numbers. On the 29 turns that we have read at the bottom edge, the strokes stand in rows at the line distance of the published text. The places where the roll was once glued together from sheets lie on the same turns at every height, so there the papyrus itself confirms the count. It took two repairs. The second one `detour-roll` now makes by itself, the first one, through the crushed middle, is not in the commands yet. [How we checked this](docs/results.md#the-whole-scroll-from-edge-to-edge)
+- **It finds writing that the published layers miss.** In PHerc. 0139 a whole column stands on papyrus that none of the scroll team's 37 layers has, and the turns just outside the last layer are full of writing. A second ink model shows the same letters. Others had noticed before us [that a sheet is missing there](docs/results.md#a-column-between-two-layers). [How we checked this](docs/results.md#papyrus-that-no-published-layer-has)
+- **It has numbered a whole scroll, from edge to edge.** The published layers show the top 6.7 cm of PHerc. 0139. DETOUR's strip runs over all of its 17.3 cm: 10,343 cm² of papyrus, more than a square metre. On the 29 turns that we have read at the bottom edge, the strokes stand in rows at the line distance of the published text. The places where the roll was once glued together from sheets lie on the same turns at every height, so there the papyrus itself confirms the count. It took two repairs. The second one `detour-roll` now makes by itself, the first one, through the crushed middle, is not in the commands yet. [How we checked this](docs/results.md#the-whole-scroll-from-edge-to-edge)
 - **Its turn numbers hold over a distance.** On a hand-checked sheet of PHerc. Paris 4 they are right for 97.5% of the pairs ten turns apart. The official winding model, which was trained on this scroll, gets 85.8%.
 - **Its surfaces stay on the papyrus.** They put 95.6% of that sheet on the right turn. The two official spiral fits, which had hand marks and a graphics card, reach 96.8% and 99.3%, and run through air five times as often.
+- **It holds its own beside the other new tools.** Several came out in the last days of December 2026. By the strict rule that the author of one of them published, DETOUR is second among them on both scrolls, a little ahead of the third. On PHerc. Paris 4 it has the right turn at 98.7% of the points that it covers, more than any other tool there that needs no graphics card. [Side by side](docs/results.md#side-by-side-with-other-tools)
 - **The name of a scroll is all it needs.** For 36 scrolls the catalog has the CT scan and the surface prediction that DETOUR works from, and all 13 sealed scrolls of the 2027 Grand Prize are among them. The axis of the roll and the direction in which the papyrus winds it finds by itself. One to two centimetres of a scroll take 8 to 25 minutes on four CPU cores.
 - **It fits into the pipeline.** VC3D opens its surfaces. The official import and spiral fitter take its files as they are, and it writes [all that the fitter asks for on a new scroll](docs/commands.md#start-the-official-spiral-fitter-on-a-new-scroll).
 - **It writes what the 2027 Grand Prize asks for.** Each column of the text gets one surface, flat and true to size, and one picture with a scale bar, named and numbered as [the rules](https://scrollprize.org/prizes) say. [A banner](https://let-the-dreamers-rise.github.io/detour/banner.jpg) shows the whole strip. When DETOUR lays the 37 published layers of PHerc. 0139 flat again, [every one of them comes out truer to size](docs/results.md#flat-and-true-to-size).
@@ -91,7 +92,7 @@ Outside the last layer the roll goes on for some 50 turns. The seven next to it 
 
 *a: one of the seven turns, read with both models. b and c: the frames in a, larger, as each model reads them alone. d: a line on another of the seven.*
 
-- **Between the first layer and the last, 377 cm² of papyrus lie in none of them.** 29.4 cm² of that are the turn with column 25, about eleven lines of writing. The seven turns outside the last layer add 337 cm².
+- **Between the first layer and the last, 377 cm² of papyrus lie in none of them.** 29.4 cm² of that are the turn with column 25, about eleven lines of writing. The seven turns outside the last layer add 337 cm². We were not the first to see that a sheet is missing between two layers, and [pherc139-unrolled](https://github.com/AndreasHad04/pherc139-unrolled), an unrolling of the whole scroll by AndreasHad04, shows both places too. It came out four days before our finds. [Who saw what](docs/results.md#a-column-between-two-layers)
 - **None of this is a copy.** We cut the column into 32 pieces and the outer turns into 168, and searched for each of them in the ink pictures of all 37 layers. Of a copy, neighbouring pieces would turn up side by side in one layer. Of these no two do. In the same search 17 of 19 pieces of a published turn were found at their right place.
 - **The writing checks the count.** On the turns that the layers cover its columns follow each other every 7.4 cm, far more evenly than chance would have them. In more than half of all places a turn that was lost or counted twice would break that row, and [we see no break](docs/results.md#the-scroll-as-one-strip-of-text).
 
@@ -99,7 +100,7 @@ Outside the last layer the roll goes on for some 50 turns. The seven next to it 
 
 The 37 layers end 6.7 cm below the top of a scroll that is 17 cm tall. So we counted it again, from nothing but its name, and went on further down. In the top 7.7 cm DETOUR numbered 110 turns with 4,502 cm² of papyrus. On the turns of the layers it gave 97% of the points the same number as the first time.
 
-The other 9.6 cm were harder. Below the layers the roll is crushed for nearly four centimetres, and sheets that are pressed together cost the count turns there. So we compared the barcodes of all heights with each other, gave the places where they disagree back to the count, and counted again, twice. Then we looked at every 1.2 mm of the height, found 22 patches where the count was still one or two turns off, and counted again with these as hints. Now the heights agree better, and the sheets are torn less, although they had no say in where the patches are. One row of turn numbers runs from the upper edge of the scroll to the lower: **10,343 cm² of papyrus**, of which 2,177 cm² are holes that DETOUR filled in. `detour-roll` now makes the last of these repairs [by itself](docs/results.md#how-well-detour-mends-its-own-count). The first one, through the crushed middle, is not in the commands yet. [How sure these numbers are](docs/results.md#the-whole-scroll-from-edge-to-edge)
+The other 9.6 cm were harder. Below the layers the roll is crushed for nearly four centimetres, and sheets that are pressed together cost the count turns there. So we compared the barcodes of all heights with each other, gave the places where they disagree back to the count, and counted again, twice. Then we looked at every 1.2 mm of the height, found 22 patches where the count was still one or two turns off, and counted again with these as hints. Now the heights agree better, and the sheets are torn less, although they had no say in where the patches are. So now the scroll is numbered from its upper edge to the lower: **10,343 cm² of papyrus**, of which 2,177 cm² are holes that DETOUR filled in. The weakest place is the border between the two counts, 7.7 cm below the top: there 11% of the papyrus of the turns 8 to 67 changes its number. `detour-roll` now makes the last of these repairs [by itself](docs/results.md#how-well-detour-mends-its-own-count). The first one, through the crushed middle, is not in the commands yet. [How sure these numbers are](docs/results.md#the-whole-scroll-from-edge-to-edge)
 
 ![One turn of the lowest part, down to the bottom edge of the scroll: rows of dark strokes, and below them a zone of one centimetre with hardly any. Beside it, how much of the papyrus carries strong ink at each height, on five turns](docs/bottom.jpg)
 
@@ -144,6 +145,19 @@ The fits win on the right turn, and they should: the one of September was given 
 
 *One height of that sheet. Blue: the right turn. Orange: a wrong one. White: no surface within 56 µm. The numbers in the pictures are for this height.*
 
+**Side by side with other tools.** In the last days of December 2026 several people published tools that number a scroll without a graphics card. The author of one, SpiraFolia, compared them by a strict rule: a surface has to lie within 28 µm of the papyrus that people traced, with the right turn. We wrote this test anew and held DETOUR against it:
+
+| | PHerc. 0139: covered | right where covered | right, of all | PHerc. Paris 4: covered | right where covered | right, of all |
+|---|---|---|---|---|---|---|
+| [pherc139-unrolled](https://github.com/AndreasHad04/pherc139-unrolled) 1.1 | 77.6% | 91.9% | **71.3%** | | | |
+| [sheetwalk](https://github.com/musicowololo-source/sheetwalk) 1.1.0 | 67.7% | 88.8% | 60.1% | 79.6% | 97.9% | **77.9%** |
+| **DETOUR 0.3.1** | 75.1% | 91.7% | 68.9% | 76.4% | **98.7%** | 75.4% |
+| [SpiraFolia](https://github.com/saksham-loonker/SpiraFolia) 0.5.0 | 74.8% | 91.5% | 68.4% | 79.0% | 95.1% | 75.1% |
+| [turncount](https://github.com/YKZidan/turncount) | 65.8% | 61.6% | 40.5% | 73.0% | 94.3% | 68.8% |
+| official fit, Sept 2026, with hand marks and a graphics card | | | | 78.3% | 99.0% | 77.5% |
+
+The numbers of the other tools are from SpiraFolia's page, those of DETOUR and of the official fit are ours. Ten of the layers of PHerc. 0139 have been corrected by a volunteer who did not use DETOUR. On their published form DETOUR has the right turn at 73% of the points that it covers, and on the corrected one at 96%. [The whole comparison](docs/results.md#side-by-side-with-other-tools)
+
 ## Sealed scrolls
 
 All 13 sealed scrolls of the 2027 Grand Prize have the two files that DETOUR needs. It has numbered one of them over nearly its whole height, and a part of 11 more. None is an easy roll. [What it makes of each](docs/results.md#sealed-scrolls-of-the-2027-grand-prize)
@@ -185,12 +199,11 @@ PHerc. 0211 has a published piece too. In November Priyank Aranke won a First Le
 
 ## What is new in it
 
-Counting turns is not new. The official pipeline has neural winding models and a spiral fitter, [windcon](https://github.com/praysimanjuntak/windcon) has fitted PHerc. 0332 with them and no hand marks, and people here have published solvers for turn numbers: winding-field, HercUnwrap, lattice-unroll, winding-sync and `vc_tifxyz_winding`. As far as we know, no other tool does these six things:
+Counting turns is not new. The official pipeline has neural winding models and a spiral fitter, [windcon](https://github.com/praysimanjuntak/windcon) has fitted PHerc. 0332 with them and no hand marks, and people here have published solvers for turn numbers: winding-field, HercUnwrap, lattice-unroll, winding-sync and `vc_tifxyz_winding`. Numbering a whole scroll without a graphics card is not new either. [turncount](https://github.com/YKZidan/turncount), [SpiraFolia](https://github.com/saksham-loonker/SpiraFolia) and [sheetwalk](https://github.com/musicowololo-source/sheetwalk) came out in the same days as DETOUR, [pherc139-unrolled](https://github.com/AndreasHad04/pherc139-unrolled) has unrolled all of PHerc. 0139 and found 127 columns on it, and [scrollturns](https://github.com/NikhilGogu/scrollturns) counts with a neural network. As far as we know, no other tool does these five things:
 
 - **It says what is missing:** the papyrus of a scroll that no published piece has, handed over as surfaces that an ink model can read.
-- **It puts every reading of a scroll in its place** on one strip, finds the columns there, and lets the row of columns check the count.
+- **It puts every reading of a scroll in its place,** the published ones and its own, on one strip, and writes each column as a page in the form that the 2027 Grand Prize asks for.
 - **It counts along rays that bend,** so the turns are counted on the sheets themselves, also where the roll is crushed.
-- **It counts every line of the surface prediction at once,** 30.5 million of them in PHerc. 0125, on four CPU cores.
 - **It checks the count with a barcode, and mends it,** with no marks and no second model.
 - **It finds the axis with heat,** from the surface prediction alone.
 

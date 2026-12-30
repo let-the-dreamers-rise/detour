@@ -38,6 +38,25 @@ def even_columns(layers: np.ndarray, spacing: float = SPACING, crop: bool = True
     return out[rows[0] : rows[-1] + 1] if crop else out
 
 
+def smoothed(points: np.ndarray, around: int, most: float) -> np.ndarray:
+    """`points` (rows x columns x xyz, every row at one z) less their unevenness, with their bends kept; NaN marks no surface.
+
+    The x and y of a point go to where a parabola through the `around` points on each side of it runs, first along its row,
+    then across the rows, and never further than `most`. In a direction where one of those points is missing it stays.
+    """
+    steps = np.arange(-around, around + 1.0)
+    weights = np.linalg.pinv(np.stack([steps**0, steps, steps**2], 1))[0]  # with these the points give the middle of their parabola
+    even = points[..., :2].copy()
+    for axis in (1, 0):
+        if even.shape[axis] > 2 * around:
+            middle = even[:, around:-around] if axis else even[around:-around]
+            fitted = np.lib.stride_tricks.sliding_window_view(even, len(steps), axis) @ weights
+            middle[:] = np.where(np.isfinite(fitted), fitted, middle)
+    move = even - points[..., :2]
+    move *= most / np.maximum(np.linalg.norm(move, axis=-1, keepdims=True), most)
+    return np.dstack([points[..., :2] + move, points[..., 2]])
+
+
 def even_grid(sheet):
     """Points, scores and ray directions on a grid with even column spacing, cropped to the traced part; NaN marks no surface."""
     out = even_columns(np.dstack([sheet.points, np.where(sheet.bridged, 0.0, sheet.score), sheet.directions]))

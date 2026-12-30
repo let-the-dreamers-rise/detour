@@ -20,7 +20,7 @@ from detour.axis import Axis, fit_axis, load_axis
 from detour.cli import main
 from detour.links import link_risk
 from detour.scan import sample
-from detour.tifxyz import even_columns, surface_area, write_tifxyz
+from detour.tifxyz import even_columns, smoothed, surface_area, write_tifxyz
 from detour.tracer import MARGIN, Crossings, Window
 
 BOX = ((0, 192), (0, 512), (0, 512))
@@ -498,6 +498,39 @@ def test_no_row_without_a_point_is_written_at_the_edge():
     out = even_columns(points, 1.6)
     np.testing.assert_array_equal(np.nanmax(out[..., 2], 1, initial=-1, where=np.isfinite(out[..., 2])), [2, -1, 4, 5])
     assert even_columns(points, 1.6, crop=False).shape == (6, *out.shape[1:])
+
+
+def bent(rows=40, columns=60):
+    """A sheet that bends along its rows and across them, 8 voxels from point to point."""
+    z, x = np.mgrid[:rows, :columns] * 8.0
+    return np.dstack([x, 2e-3 * (x - 240) ** 2 + 1e-3 * x * z - 3e-3 * z**2, z])
+
+
+def test_smoothing_takes_the_noise_and_leaves_the_bends():
+    sheet, inside = bent(), np.s_[8:-8, 8:-8]
+    np.testing.assert_allclose(smoothed(sheet, 8, 2.0), sheet, atol=1e-6)
+    rough = sheet + np.random.default_rng(3).normal(0, 0.6, sheet.shape) * [1, 1, 0]
+    before, after = (np.linalg.norm(p - sheet, axis=-1)[inside].mean() for p in (rough, smoothed(rough, 8, 2.0)))
+    assert before > 0.7 and after < before / 5
+
+
+def test_smoothing_moves_no_point_far():
+    sheet = bent()
+    sheet[20, 30, 1] += 10
+    moved = smoothed(sheet, 8, 2.0) - sheet
+    assert moved[20, 30] == pytest.approx([0, -2, 0], abs=1e-6)
+    assert np.linalg.norm(moved, axis=-1).max() == pytest.approx(2)
+
+
+def test_smoothing_needs_every_point_around():
+    sheet = bent(10, 40) + np.random.default_rng(4).normal(0, 0.6, (10, 40, 3)) * [1, 1, 0]
+    sheet[:5, 20] = np.nan
+    out = smoothed(sheet, 8, 2.0)
+    np.testing.assert_array_equal(np.isnan(out), np.isnan(sheet))
+    moved = np.linalg.norm(np.nan_to_num(out - sheet), axis=-1) > 0
+    ends, beside_the_hole = np.r_[:8, 32:40], np.r_[12:29]
+    assert not moved[:, ends].any() and not moved[:5, beside_the_hole].any()  # ten rows are too few to smooth across them
+    assert moved[5:, 8:32].all() and moved[:5, 8:12].all() and moved[:5, 29:32].all()
 
 
 def write_block(folder, zarr, z, sheets=(2, 4, 5, 7)):
