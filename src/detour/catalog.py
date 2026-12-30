@@ -47,7 +47,7 @@ def scroll_name(scan: str) -> str | None:
     return re.sub(r"(?<=[a-z])(?=\d)", " ", re.sub(r"^PHerc\.?\s*", "PHerc. ", found[1])) if found else None
 
 
-def _short(name: str) -> str:
+def short_name(name: str) -> str:
     """What every spelling of a scroll's name has in common: PHerc0139, PHerc. 139 and 0139 are one scroll."""
     return re.sub(r"[^a-z0-9]", "", name.lower()).removeprefix("pherc").lstrip("0")
 
@@ -70,7 +70,7 @@ def scroll_files(name: str) -> tuple[str, str]:
     if not known:
         raise ValueError("The scroll team's catalog could not be read. Give the address of the map, and that of its scan with --scan.")
     for scroll, pair in known.items():
-        if _short(scroll) == _short(name):
+        if short_name(scroll) == short_name(name):
             return pair
     raise ValueError(f"The scroll team's catalog has no surface map of a scroll {name}. It has one of each of these: {', '.join(sorted(known))}.")
 

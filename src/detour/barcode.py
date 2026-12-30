@@ -47,15 +47,15 @@ def place(turn, ray, seam: int = -1):
     return np.asarray(turn) * PLACES + (PLACES - 1 - along if seam < 0 else along)
 
 
-def strip_codes(readings, rays, turn, step, row, ray, wide, rows: int, seam: int = -1) -> np.ndarray:
-    """Mean readings at every place of the strip: codes x places x readings, one code for every `HIGH` rows, NaN where little is seen.
+def strip_codes(readings, rays, turn, step, row, ray, wide, rows: int, seam: int = -1, high: int = HIGH) -> np.ndarray:
+    """Mean readings at every place of the strip: codes x places x readings, one code for every `high` rows, NaN where little is seen.
 
     A pair is two patches that follow each other. It lies in `row` and on `wide` rays from `ray` on, its inner patch on `turn`
     and its outer one `step` turns further out, and its `readings` were taken on so many `rays`. Only single turns are used.
     """
-    blocks, turns, each = max(rows // HIGH, 1), int(turn.max()) + 1, RAYS // PLACES
-    use = (step == 1) & (turn >= 0) & (row < blocks * HIGH)
-    readings, turn, block = readings[use], turn[use], row[use] // HIGH
+    blocks, turns, each = max(rows // high, 1), int(turn.max()) + 1, RAYS // PLACES
+    use = (step == 1) & (turn >= 0) & (row < blocks * high)
+    readings, turn, block = readings[use], turn[use], row[use] // high
     ray, wide, rays = ray[use], wide[use], rays[use].astype(float)
     size = blocks * turns * PLACES
     total, mean = np.zeros(size), np.zeros((size, readings.shape[1]))
@@ -68,7 +68,7 @@ def strip_codes(readings, rays, turn, step, row, ray, wide, rows: int, seam: int
         for m, v in enumerate(readings[q].T):
             mean[:, m] += np.bincount(at, weight * v, size)
     mean /= np.maximum(total, 1e-9)[:, None]
-    mean[total < SEEN * HIGH * each] = np.nan
+    mean[total < SEEN * high * each] = np.nan
     return mean.reshape(blocks, turns * PLACES, -1)
 
 

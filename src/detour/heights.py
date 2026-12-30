@@ -40,13 +40,15 @@ class Kin:
     into: np.ndarray  # readings x mixtures: those mixtures of readings that go together
     ties: np.ndarray  # distances x waves x mixtures: the correlation of a mixture at two heights, for waves of every length
     apart: np.ndarray  # the greatest distance, in heights, that each row of `ties` is for
+    whole: np.ndarray | None = None  # distances in heights x mixtures: the correlation of a mixture with all its waves, the last row for all beyond
+    worth: np.ndarray | None = None  # independent samples of every mixture in a place
 
     @classmethod
     def load(cls) -> "Kin":
         """The weights that come with the package."""
         with resources.files("detour").joinpath("data/heights_kin.npz").open("rb") as f:
             stored = dict(np.load(f))
-        return cls(stored["mean"], stored["into"], stored["ties"], stored["apart"])
+        return cls(*(stored[name] for name in ("mean", "into", "ties", "apart", "whole", "worth")))
 
     def tie(self, distance: int) -> np.ndarray:
         return self.ties[min(np.searchsorted(self.apart, distance), len(self.ties) - 1)]
@@ -87,6 +89,17 @@ def _cut_in_waves(v: np.ndarray) -> np.ndarray:
     return out
 
 
+def mixtures(codes: np.ndarray, kin: Kin) -> tuple[np.ndarray, np.ndarray]:
+    """What the evened codes of a height (codes x places x readings) show together: places x mixtures, 0 where unknown, and where known."""
+    codes = own_look(codes)
+    seen = np.isfinite(codes)
+    code = np.where(seen.any(0), np.where(seen, codes, 0.0).sum(0) / np.maximum(seen.sum(0), 1), np.nan)
+    code /= _spread(code, 0)
+    known = np.isfinite(code).all(1)
+    mixed = np.clip((np.clip(np.where(known[:, None], code, 0.0), -4, 4) - kin.mean) @ kin.into, -CLIP, CLIP)
+    return np.where(known[:, None], mixed, 0.0), known
+
+
 @dataclass
 class Look:
     """One height, ready to be compared with the others."""
@@ -97,13 +110,8 @@ class Look:
     @classmethod
     def of(cls, codes: np.ndarray, kin: Kin) -> "Look":
         """From the evened codes of a height: codes x places x readings."""
-        codes = own_look(codes)
-        seen = np.isfinite(codes)
-        code = np.where(seen.any(0), np.where(seen, codes, 0.0).sum(0) / np.maximum(seen.sum(0), 1), np.nan)
-        code /= _spread(code, 0)
-        known = np.isfinite(code).all(1)
-        mixed = np.clip((np.clip(np.where(known[:, None], code, 0.0), -4, 4) - kin.mean) @ kin.into, -CLIP, CLIP)
-        waves = _cut_in_waves(np.where(known[:, None], mixed, 0.0))
+        mixed, known = mixtures(codes, kin)
+        waves = _cut_in_waves(mixed)
         spread = waves[known].std(0) if known.any() else np.ones(waves.shape[1:])
         return cls(np.clip(waves / np.maximum(spread, 1e-6), -CLIP, CLIP), known)
 

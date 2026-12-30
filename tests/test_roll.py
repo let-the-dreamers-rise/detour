@@ -24,6 +24,7 @@ from detour.axis import load_axis
 from detour.barcode import PLACES, place
 from detour.cut import COLOURS
 from detour.lines import UNIT
+from detour.mend import Mender, mended
 from detour.rays import RAYS
 
 
@@ -96,7 +97,7 @@ def test_the_other_heights_confirm_every_turn_but_the_last(counted):
     assert sum(r["area_cm2"] for r in rows[:-1]) <= found["area_cm2_confirmed"] + 0.01 <= found["area_cm2"] + 0.02
 
 
-def again(counted, folder, monkeypatch, change, without=()):
+def again(counted, folder, monkeypatch, change, without=(), more=()):
     """The run once more in another folder, from its finished steps after `change` had its way with that folder; returns its table."""
     _, args, out = counted
     monkeypatch.setattr(slabs, "ROWS", 64)
@@ -104,7 +105,7 @@ def again(counted, folder, monkeypatch, change, without=()):
     new = f"{folder}/out"
     shutil.copytree(f"{out}/work", f"{new}/work", ignore=shutil.ignore_patterns(*without))
     change(f"{new}/work")
-    assert roll.main([new if v == out else v for v in args]) == 0
+    assert roll.main([*(new if v == out else v for v in args), *more]) == 0
     return table(new)
 
 
@@ -175,10 +176,62 @@ def test_a_slab_that_counts_wrong_is_not_confirmed(counted, tmp_path, monkeypatc
     def raised(turn):
         return turn + (turn >= first + 5)
 
-    rows = again(counted, tmp_path, monkeypatch, lambda work: changed(f"{work}/turns.npz", turn_1=raised), ("sheets*",))
+    rows = again(counted, tmp_path, monkeypatch, lambda work: changed(f"{work}/turns.npz", turn_1=raised), ("sheets*", "mended*"), ["--no-mend"])
     share = confirmed_shares(rows, first)
     assert all(share[k] == 1 for k in range(3))  # close to the wrong turns, less is recognised
     assert all(share[k] == pytest.approx(2 / 3, abs=0.02) for k in range(7, TURNS - 1))
+    with open(tmp_path / "out/roll.json") as f:
+        assert json.load(f)["mended"] is None
+
+
+def test_a_slab_that_counts_wrong_is_put_right_by_the_others(counted, tmp_path, monkeypatch, capsys):
+    """The same mistake, but now the other heights may mend it: then all is as if it had never been there."""
+    first = first_turn(counted[2])
+
+    def raised(turn):
+        return turn + (turn >= first + 5)
+
+    rows = again(counted, tmp_path, monkeypatch, lambda work: changed(f"{work}/turns.npz", turn_1=raised), ("sheets*", "mended*"))
+    assert rows == table(counted[2])
+    with open(tmp_path / "out/roll.json") as f:
+        report = json.load(f)
+    about, (low, high) = report["mended"], report["slabs"][1]["z"]
+    (area,) = about["patches"]
+    assert area["added"] == -1 and first + 5 <= area["turns"][0] <= first + 6 and first + TURNS - 3 <= area["turns"][1] < first + TURNS
+    assert low - 1 <= area["z"][0] < area["z"][1] <= high + 1 and area["z"][1] - area["z"][0] > 0.7 * (high - low) and area["share"] > 0.9
+    assert 0.1 < about["renumbered"] < 0.25 and about["raised"] == 0
+    assert about["agreement"][1] > about["agreement"][0] + 100 and about["torn"][1] == 0 < about["torn"][0]
+    said = capsys.readouterr().out.strip().splitlines()
+    assert said[1].startswith(f"All heights were compared, and {about['renumbered']:.1%} of the papyrus got another number")
+    assert said[2].startswith(f"From z {area['z'][0]:.0f} to {area['z'][1]:.0f}, turns ") and "1 lower than before" in said[2] and len(said) == 3
+
+
+def test_sheets_refuse_numbers_that_would_tear_them(counted):
+    """Whatever the heights say. Here the new numbers are wrong on some turns of a part of the circle in one slab, or the old ones are."""
+
+    def file(name):
+        with np.load(f"{counted[2]}/work/{name}.npz") as f:
+            return dict(f)
+
+    pieces = {k: slabs.Slab.of(file(f"slab_0{k}")) for k in range(3)}
+    right = {k: file("turns")[f"turn_{k}"].astype(int) for k in pieces}
+    borders = {k: tuple(file(f"border_0{k}")[name] for name in "abw") for k in (0, 1)}
+    mender = Mender(pieces.get, right, dict.fromkeys(pieces), borders, int(file("seam")["seam"]), threads=2)
+
+    def wrong(k, first, last, added, ray=300):
+        ring = pieces[k].ring
+        there = (right[k] >= first) & (right[k] <= last) & (ray < ring.col) & (ring.col < ray + 400)
+        assert there.any()
+        return {k: right[k] + added * there}
+
+    def same(turns):
+        return all(np.array_equal(turns[k], right[k]) for k in right)
+
+    assert same(mender.confirmed(right | wrong(1, 3, 6, 1)))
+    assert same(mender.confirmed(right | wrong(0, 4, 4, -1) | wrong(2, 2, 5, 2)))
+    mender.turns = right | wrong(1, 3, 6, 1)
+    assert same(mender.confirmed(right))
+    assert same(mender.confirmed(right | wrong(2, 2, 5, -1, ray=900)))  # one area is put right, and another one stays right
 
 
 def test_a_mistake_that_all_slabs_share_is_not_confirmed(counted, tmp_path, monkeypatch):
@@ -203,6 +256,7 @@ def test_a_slab_with_other_numbers_is_named(counted, tmp_path, monkeypatch, caps
     assert [(s["innermost_turn"], s["outermost_turn"]) for s in found] == [(first, first + TURNS - 1)] * 3
     assert min(s["keep_their_number"] for s in found) > 0.99 and report["torn_apart"] == []
     assert report["heights_compared"] == 3 and report["at_odds"] == []
+    assert report["mended"]["renumbered"] == report["mended"]["raised"] == 0 and report["mended"]["patches"] == []
 
     monkeypatch.setattr(slabs, "ROWS", 64)
     monkeypatch.setattr(slabs, "PART", 32)
@@ -301,6 +355,25 @@ def test_a_stopped_run_goes_on_and_another_one_is_refused(counted, monkeypatch, 
     assert table(out) == before
     assert roll.main([*args, "--z1", "500"]) == 1
     assert "another heights" in capsys.readouterr().err
+
+
+def test_a_mend_belongs_to_its_count(counted, tmp_path, monkeypatch):
+    """A run goes on with the mend that it has, but that of another count is made anew. What lies outside the roll is not told."""
+    first, before, made = first_turn(counted[2]), table(counted[2]), []
+
+    def seen(*v, **options):
+        new, about = mended(*v, **options)
+        made.append(about["patches"].copy())
+        about["patches"].append({"z": [1.0, 2.0], "turns": [first + TURNS, 99], "added": 1, "places": 50, "share": 1.0})
+        return new, about
+
+    monkeypatch.setattr(roll, "mended", seen)
+    assert again(counted, tmp_path / "same", monkeypatch, lambda work: None) == before and not made
+    other = {"turn_1": lambda turn: turn + (turn >= first + 5)}
+    assert again(counted, tmp_path / "other", monkeypatch, lambda work: changed(f"{work}/turns.npz", **other)) == before and len(made) == 1
+    with open(tmp_path / "other/out/roll.json") as f:
+        told = json.load(f)["mended"]["patches"]
+    assert [area["turns"] for area in told] == [area["turns"] for area in made[0]] and len(told) == 1
 
 
 @pytest.mark.parametrize("kept, count, gone", [("begun", "all slabs", ()), ("begun_01", "slab 2", ("alone_01*", "strip*"))])

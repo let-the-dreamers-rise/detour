@@ -39,6 +39,7 @@ from .doubts import (
 )
 from .heights import at_odds, in_heights
 from .lines import UNIT, across_border, expected
+from .mend import in_words, mended
 from .rays import KNOT, RAYS, Rays, draw_rays, straight_rays
 from .sense import catalog_sense, runs_down, sense
 from .sheets import (
@@ -125,6 +126,11 @@ class Work:
         """Deletes what was kept under this name, if there is anything."""
         if os.path.exists(self.path(f"{name}.npz")):
             os.remove(self.path(f"{name}.npz"))
+
+
+def _mark(turns: dict) -> int:
+    """A number that changes with any of the turns of a count."""
+    return zlib.crc32(np.concatenate([turns[name] for name in sorted(turns, key=lambda name: int(name[5:]))]))
 
 
 class Count:
@@ -326,6 +332,29 @@ class Count:
             return {f"turn_{self.full[0]}": self.alone(self.full[0])["turn"]}
         return self.work.get("turns", make)
 
+    def mended(self, turns: dict) -> tuple[dict, dict | None]:
+        """The turns put right where all other heights show another one and the sheets agree, and what was changed, see `mend.py`.
+
+        None for the latter where there is only one slab, which holds too few heights to compare.
+        """
+        if len(self.full) == 1:
+            return turns, None
+        of = _mark(turns)
+
+        def make():
+            borders = {k: tuple(self._border(k)[name] for name in "abw") for k in self.full if k + 1 in self.full}
+            start, flows = {k: turns[f"turn_{k}"].astype(int) for k in self.full}, {k: self.alone(k)["flow"] for k in self.full}
+            new, about = mended(self.slab, start, flows, borders, self.seam, threads=self.workers, say=self.say)
+            for area in about["patches"]:
+                area["z"] = [round(z * self.scroll.pace) for z in area["z"]]
+            return {"of": of, "about": json.dumps(about)} | {f"turn_{k}": turn.astype(np.int16) for k, turn in new.items()}
+
+        found = self.work.get("mended", make)
+        if found["of"] != of:
+            self.work.drop("mended")
+            found = self.work.get("mended", make)
+        return {name: found[name] for name in turns}, json.loads(str(found["about"]))
+
     def report(self, turns: dict) -> tuple[list[dict], np.ndarray, dict]:
         """What each slab's count costs and how much of it is confirmed, the confirmed share of every turn's places in each slab, slabs x turns,
         and where the heights are at odds over a turn's number.
@@ -362,7 +391,7 @@ class Count:
         """
         first = np.r_[0, np.cumsum([len(z) for z in self.heights])]
         shape = (1 + max(int(v.max()) for v in turns.values()), int(first[-1]), RAYS)
-        path, of, done = self.work.path("sheets.npy"), zlib.crc32(np.concatenate([turns[f"turn_{k}"] for k in self.full])), 0
+        path, of, done = self.work.path("sheets.npy"), _mark(turns), 0
         if os.path.exists(path):
             laid = self.work.get("laid", lambda: {"of": of, "steps": 0})
             done = int(laid["steps"]) if laid["of"] == of else 0
@@ -507,7 +536,9 @@ def run(args) -> dict:
     work = Work(os.path.join(args.out, "work"), inputs)
     count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
     winding = count.find_winding(args.winds)
-    turns = count.together()
+    turns, changed = count.together(), None
+    if not args.no_mend:
+        turns, changed = count.mended(turns)
     report, shares, odds = count.report(turns)
     stored = count.sheets(turns)
     kept, begins = kept_numbers(stored, heights, count.rays, args.workers), np.cumsum([0, *map(len, slabs)])
@@ -523,7 +554,10 @@ def run(args) -> dict:
     out = inputs | winding | {"turns": len(rows), "area_cm2": area}
     sure = None if rows[0]["confirmed_cm2"] is None else sum(r["confirmed_cm2"] for r in rows)
     out |= {"area_cm2_filled": filled, "area_cm2_confirmed": sure, "area_cm2_of_largest_piece": float(pieces[0] * area)}
-    out |= {"torn_apart": [[low * pace, high * pace] for low, high in torn_apart(kept, heights)]} | odds | {"slabs": report}
+    out |= {"torn_apart": [[low * pace, high * pace] for low, high in torn_apart(kept, heights)]} | odds
+    if changed:  # outside the outermost turn, which is written first, there are only scraps
+        changed["patches"] = [area for area in changed["patches"] if area["turns"][0] <= rows[0]["turn"]]
+    out |= {"mended": changed, "slabs": report}
     with open(os.path.join(args.out, "roll.json"), "w") as f:
         json.dump(out, f, indent=2)
     return out
@@ -539,6 +573,7 @@ def main(argv=None) -> int:
     p.add_argument("--mm", type=float, help="count only so many millimetres of the height, in the middle of the roll")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
     p.add_argument("--winds", choices=("in", "out"), help="which way the papyrus winds from the x axis to the y axis (default: found)")
+    p.add_argument("--no-mend", action="store_true", help="leave the count as it is where the heights are at odds, and only say so")
     p.add_argument("--straight", action="store_true", help="send straight rays out from the axis, as for a roll that was never crushed")
     p.add_argument("--judge", help="other weights for the judge than the ones that come with the package")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="threads (default: one for every processor)")
@@ -553,8 +588,8 @@ def main(argv=None) -> int:
     print(f", {out['area_cm2_filled']:.0f} cm2 of it filled in where the map shows none", end="")
     print("" if sure is None else f", {sure:.0f} cm2 of it with a turn that other heights confirm", end="")
     print(f". Largest piece without a gap: {out['area_cm2_of_largest_piece']:.0f} cm2")
-    for doubt in [*adrift(out["slabs"]), *torn_in_words(out["torn_apart"]), *odds_in_words(out["at_odds"])]:
-        print(doubt)
+    for text in [*in_words(out["mended"]), *adrift(out["slabs"]), *torn_in_words(out["torn_apart"]), *odds_in_words(out["at_odds"])]:
+        print(text)
     return 0
 
 

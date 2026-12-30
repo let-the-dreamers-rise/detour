@@ -186,13 +186,13 @@ class Slab:
         costs = (np.maximum(over, 0) @ self.up + np.maximum(-over, 0) @ self.down) * p.rays
         return once_round(self.ring.patches, (a, b, LINK * w), (c, d, LINK * v), p.inner, p.outer, costs, BACKWARDS * p.rays)
 
-    def codes(self, turn: np.ndarray, seam: int) -> np.ndarray:
-        """The strip's readings at every place, by this count, for every `HIGH` rows."""
+    def codes(self, turn: np.ndarray, seam: int, high: int = HIGH) -> np.ndarray:
+        """The strip's readings at every place, by this count, for every `high` rows."""
         p, r = self.pairs, self.ring
         ray, wide = r.spans()
         small = np.where(wide[p.inner] <= wide[p.outer], p.inner, p.outer)  # of two blocks that share rays, one lies in the other
         step, rows = turn[p.outer] - turn[p.inner], len(r.lines.heights)
-        return strip_codes(p.readings, p.rays, turn[p.inner], step, r.row[small], ray[small], wide[small], rows, seam)
+        return strip_codes(p.readings, p.rays, turn[p.inner], step, r.row[small], ray[small], wide[small], rows, seam, high)
 
     def sizes(self) -> np.ndarray:
         """How many lines each patch holds."""

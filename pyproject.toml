@@ -25,6 +25,8 @@ detour-read = "detour.read:main"
 detour-where = "detour.where:main"
 detour-flat = "detour.flat:main"
 detour-book = "detour.book:main"
+detour-get = "detour.share:get"
+detour-give = "detour.share:give"
 
 [tool.setuptools.dynamic]
 version = {attr = "detour.__version__"}

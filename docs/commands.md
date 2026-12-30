@@ -16,16 +16,18 @@ DETOUR works from two files, the CT scan of a scroll and the surface prediction 
 | `strip/` | the whole scroll as one surface, outermost turn on the left |
 | `cuts/` | a picture for every 19 mm of the height, a cut through the roll on the CT scan: every turn in its colour, every tenth with its number, and fainter where a hole was filled. The quickest way to see where the count follows the papyrus and where it doesn't |
 | `turns.csv` | area, filled area, covered share and radius of every turn, and the area whose number other heights confirm |
-| `roll.json` | what was read, the areas, the largest piece without a gap, and for every 19 mm of the height how well its count fits the evidence, which turns are its innermost and its outermost, and what share of its points keep their number in the next row. `torn_apart` holds the heights where most don't, and `at_odds` the turns that look like other turns at most of the other heights |
+| `roll.json` | what was read, the areas, the largest piece without a gap, and for every 19 mm of the height how well its count fits the evidence, which turns are its innermost and its outermost, and what share of its points keep their number in the next row. `mended` says what the command put right by itself: how well the heights agreed before and after, what the count pays for torn sheets, and which turns got another number where. `torn_apart` holds the heights where most points don't keep their number, and `at_odds` the turns that look like other turns at most of the other heights |
 | `windings/`, `abs_winding.json`, `outer_shell/`, `umbilicus.json`, `spiral-inputs.json`, `spiral-settings.json` | what the [spiral fitter](#start-the-official-spiral-fitter-on-a-new-scroll) asks for |
 
 Turn 0 is the innermost one that was found, so the numbers differ from another count of the same scroll by a constant.
 
-When the count is done, the command says by itself where its numbers don't fit together. It asks three questions that need no answer key:
+Where sheets are pressed together a count can lose a turn. A turn keeps its amount of papyrus and its brightness from the top of the scroll to the bottom, so the other heights can show which one is missing. From about 29 mm of height on the command compares all heights once the count is done. Where most of them show that a group of turns should have another number, and the sheets are torn clearly less with it, these turns get it. Then the command says how much of the papyrus has changed, and names the largest places. Far outside the heights can look too different to be compared, and there it changes little. In PHerc. 0139 that begins at turn 68. [How well this works](results.md#how-well-detour-mends-its-own-count)
+
+At the end the command says by itself where its numbers still don't fit together. It asks three questions that need no answer key:
 
 - **Does the roll begin with the same turn at every height?** A scroll has one inner end, which runs along its whole height. Where the innermost turn has another number, by more than a torn edge would explain, that height was numbered wrong as a whole. The command names it, and says by how much its numbers are probably off.
 - **Does a sheet keep its number on its way up?** The next row of points lies 75 µm higher, and there every sheet is still where it was. In the counts that agree with published surfaces, at least 88% of the points in every row find their own number again right above them. Where fewer than half do, the rows are torn apart, and the command names these heights. A turn may have another number on either side of them.
-- **Does a turn look the same at every height?** A turn keeps its amount of papyrus and its brightness from the top of the scroll to the bottom. So the command compares every 9.6 mm of the height with all the others. Where a group of turns looks like other turns at most other heights, it names them, and says by how much their numbers are probably off. It needs three such parts, so about 29 mm of a scroll. It misses mistakes that stay within a part of the circle, and further out than turn 67 or so it can be wrong itself. [How well it finds mistakes](results.md#how-well-detour-finds-its-own-mistakes)
+- **Does a turn look the same at every height?** The command compares every 9.6 mm of the height with all the others. Where a group of turns looks like other turns at most other heights, it names them, and says by how much their numbers are probably off. It needs three such parts, so about 29 mm of a scroll. It misses mistakes that stay within a part of the circle, and further out than turn 67 or so it can be wrong itself. [How well it finds mistakes](results.md#how-well-detour-finds-its-own-mistakes)
 
 A mistake that goes through all heights alike breaks none of these rules. So if the command says nothing, that is a good sign and no proof.
 
@@ -37,9 +39,39 @@ A mistake that goes through all heights alike breaks none of these rules. So if 
 | `--axis` | an umbilicus file to use instead of the axis that the command finds |
 | `--winds in` or `out` | whether the papyrus runs inwards or outwards as the angle round the axis grows. Needed only if the command says that neither the team's catalog nor the sheets can tell |
 | `--straight` | sends straight rays out from the axis. That is faster, and as good on a roll that was never crushed |
+| `--no-mend` | leaves the count as it is where the heights disagree, and only says so |
 | `--voxel-um` | the voxel size, for a scan whose name does not hold it |
 | `--judge` | another judge |
 | `--workers` | threads |
+
+## Load a scroll that is numbered already
+
+```bash
+detour-get PHerc0211 -o sealed
+```
+
+Counting the turns of a whole scroll takes hours. Its numbers fit into a few files, so nobody has to count it twice. This loads PHerc. 0211, a sealed scroll of the 2027 Grand Prize, over 15.6 of its 17 cm of height: 98 MB. `detour-get` without a name lists all scrolls that there are, and what is known about their numbers.
+
+The folder is like one that `detour-roll` wrote, and the other commands take it. On which turns do your own pieces of this scroll lie, and which papyrus has nobody traced yet? What does an ink model see on turn 40?
+
+```bash
+detour-where sealed my_patches --published --missing -o addresses
+detour-read sealed/turns/t040 -o ink
+```
+
+- **What comes along.** Every turn as a surface, `turns.csv`, `roll.json`, `umbilicus.json`, `spiral-inputs.json` and `abs_winding.json`, as [above](#count-the-turns-of-a-scroll), and `README.txt` with a note on how far the numbers can be trusted. The cuts, the strip and the fitter's largest input, `windings/`, stay behind. Whoever wants to start the spiral fitter runs `detour-roll`.
+- **How exact it is.** Of most turns only every other row and column of points is loaded, each place rounded to half a voxel, and `detour-get` puts the points between in again, on a curve through their neighbours. On this scroll, whose turns lie 0.34 mm apart on average, half of all points come back within 3 µm of their place and 95% within 30 µm. About 4% of the points, all at the edges of holes, get lost.
+- **Without DETOUR.** The [zip files](https://let-the-dreamers-rise.github.io/detour/data/index.json) hold ordinary tifxyz surfaces, one point for every 16 voxels. The official import takes all 110 of them as they are.
+
+A run that was stopped goes on where it was. `--site` loads from another address, or from a folder on your computer.
+
+### Pass a numbered scroll on
+
+```bash
+detour-give strip -o scrolls --note "From z 11900 to 19600, counted with DETOUR 0.3.0. Not held against any published layer yet."
+```
+
+This packs a scroll that you have numbered into zip files of at most 45 MB, and lists it in `scrolls/index.json`. Put the folder on the web as it is, for example on GitHub Pages, and everybody can load the scroll with `detour-get PHerc0139 --site https://...`. More scrolls packed into the same folder join the list. What you say with `--note` is shown to everybody who loads it, so say there how far the numbers can be trusted. No path of your computer goes along.
 
 ## Start the official spiral fitter on a new scroll
 
