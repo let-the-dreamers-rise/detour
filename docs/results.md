@@ -194,6 +194,23 @@ Is that the same text? We fixed two tests before any of this ink went into them,
 
 The innermost of these turns show only blotches, as the published ink does there. We claim no words, and no papyrologist has looked.
 
+### The crushed middle
+
+Between 7.7 and 11.6 cm below the top the roll is crushed, and no published layer reaches that far. Argus V3 has read 20 turns there, the turns 47 to 66 of our count, over all of that height. The sheets lie aslant, so 3.9 cm of height hold more than 5 cm of papyrus.
+
+![Two turns of the crushed middle side by side, 85 and 104 mm wide: about nine rows of dark, letter-like strokes run across each of them, between tears](crushed.jpg)
+
+*Turn 47, and turn 63, which lies outside all published layers. Black is what Argus V3 takes for ink, grey is papyrus, white are holes. Nothing was drawn or mended by hand.*
+
+We asked them for rows with [the same script](../benchmarks/rows.py) as the lowest part below, and changed nothing in it. We had looked at two of these turns before, 47 and 48. The other 18 are a blind test, and we ran it before we looked at any of them.
+
+- **The strokes stand in rows here too.** The 18 turns together score 0.38. With the pieces moved up or down at random the score is 0 ± 0.02, and in 100,000 tries it never passes 0.08. The pieces agree again 4.7 mm further, which is the line distance of the published text.
+- **Not every turn shows them by itself.** Taken alone, 16 of the 18 do better than chance does once in 100 tries. Turn 60 just misses that (once in 99), and turn 59 shows no rows (once in 11). Six of them agree again only at 5.0 to 5.4 mm, and that is where blotches without writing do so too.
+- **By eye** the turns 47, 49 and 61 to 64 show plain lines of letter-like strokes across their whole width. The turns 56, 58 and 59 show mostly blotches.
+- **What to keep in mind.** The surfaces were cut before the second repair of the count. On the turns up to 56 it has moved some patches since, so at both ends of these pictures, 9.7 to 10.6 cm below the top, a strip belongs to the next turn. The strokes there are real ink readings, but on the wrong turn.
+
+We claim no letters here, and no papyrologist has looked. Nor is this the first ink from that height: AndreasHad04's [unrolling](https://github.com/AndreasHad04/pherc139-unrolled) has ink maps of every turn down to the lower edge.
+
 ### The lowest part of the scroll
 
 Argus V3 has read 29 turns at the bottom of the scroll, one outside the other, each over the lowest 5.7 cm. They were cut before the repairs, and lie on the turns 34 to 67 of the final count.
@@ -494,7 +511,7 @@ The joins of [the glued sheets](#the-sheets-it-was-glued-from) take a few second
 python benchmarks/joins.py benchmarks/pherc0139_papyrus.npz
 ```
 
-The [rows of strokes at the bottom of that scroll](#the-lowest-part-of-the-scroll) take two minutes and no download either. The file holds how much ink the 29 turns carry at each height, and the same for the seven turns that they are compared with. With pictures that `detour-read` made in place of the file, the script asks other surfaces the same questions:
+The rows of strokes [in the crushed middle](#the-crushed-middle) and [at the bottom of that scroll](#the-lowest-part-of-the-scroll) take three minutes and no download either. The file holds how much ink the 18 and the 29 turns carry at each height, and the same for the seven turns that they are compared with. With pictures that `detour-read` made in place of the file, the script asks other surfaces the same questions:
 
 ```bash
 python benchmarks/rows.py benchmarks/pherc0139_rows.npz

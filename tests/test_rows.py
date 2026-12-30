@@ -115,6 +115,7 @@ def test_the_published_numbers_come_out_again():
     assert said == {
         "the bottom of PHerc. 0139": (29, 0.39, 4.7, 0.08, 0.159),
         "those of them that were read after this test was fixed": (24, 0.4, 4.7, 0.093, 0.167),
+        "the crushed middle, 18 turns that were read after this test was fixed": (18, 0.38, 4.7, 0.101, 0.148),
         "turns with plain writing, cut off in the middle of it": (4, 0.57, 4.5, 0.247, 0.224),
         "blotches without writing": (3, 0.34, 5.3, 0.351, pytest.approx(np.nan, nan_ok=True)),
     }
