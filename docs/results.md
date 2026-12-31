@@ -1,6 +1,6 @@
 # Results, and how to repeat them
 
-All scans, surface predictions, axes, marks and hand-checked sheets here are Vesuvius Challenge open data. DETOUR has one learned part, a small model that judges how many turns lie between two lines. In every test below where the answer is known, the judge had never seen that scroll. The two judges used are in [`judges/`](../judges), and the [tests can be repeated](#repeat-the-tests). A handful of fixed settings, such as the price of a broken link, are the same for all scrolls. They were chosen while we worked on PHerc. 0139 and PHerc. Paris 4. Most areas on this page are from versions before 0.3.1, which writes smoother surfaces. A smooth surface measures about half a percent less than a rough one on the same papyrus.
+All scans, surface predictions, axes, marks and hand-checked sheets here are Vesuvius Challenge open data. DETOUR has one learned part, a small model that judges how many turns lie between two lines. In every test below where the answer is known, the judge had never seen that scroll. The two judges used are in [`judges/`](../judges), and the [tests can be repeated](#repeat-the-tests). A handful of fixed settings, such as the price of a broken link, are the same for all scrolls. They were chosen while we worked on PHerc. 0139 and PHerc. Paris 4. Most areas on this page are from versions before 0.3.1, whose surfaces were not smoothed at the end. A smooth surface measures up to half a percent less than a rough one on the same papyrus.
 
 ## Turn numbers, against the official winding model
 
@@ -64,41 +64,43 @@ In the last days of December 2026 several people published tools that number a s
 | | Covered | Right where covered | At most one turn off | Right, of all points |
 |---|---|---|---|---|
 | [pherc139-unrolled](https://github.com/AndreasHad04/pherc139-unrolled) 1.1 | 77.6% | 91.9% | 99.3% | 71.3% |
-| **DETOUR 0.3.1** | **75.1%** | **91.7%** | **99.4%** | **68.9%** |
 | SpiraFolia 0.5.0 | 74.8% | 91.5% | 99.3% | 68.4% |
+| **DETOUR 0.4.0** | **74.2%** | **91.6%** | **99.3%** | **68.0%** |
 | [sheetwalk](https://github.com/musicowololo-source/sheetwalk) 1.1.0 | 67.7% | 88.8% | 99.1% | 60.1% |
 | [turncount](https://github.com/YKZidan/turncount) | 65.8% | 61.6% | 98.9% | 40.5% |
 
-DETOUR's row is what `detour-roll` makes of the top 7.7 cm of the scroll. When we count the [whole scroll in one piece](#the-whole-scroll-from-edge-to-edge) it gets 67.8% here, and SpiraFolia is ahead.
+DETOUR's row is what `detour-roll` makes of the top 7.7 cm of the scroll. When we count the [whole scroll in one piece](#the-whole-scroll-from-edge-to-edge) it gets 67.1% here.
 
 **PHerc. Paris 4,** 7.4 mm of its height. The papyrus is that of 22 segments made by hand, at the places where the surface prediction shows them clearly:
 
 | | Covered | Right where covered | At most one turn off | Right, of all points |
 |---|---|---|---|---|
 | sheetwalk 1.1.0 | 79.6% | 97.9% | 99.9% | 77.9% |
-| **DETOUR 0.3.1** | **76.4%** | **98.7%** | **99.9%** | **75.4%** |
+| **DETOUR 0.4.0** | **76.4%** | **98.7%** | **99.9%** | **75.4%** |
 | SpiraFolia 0.5.0 | 79.0% | 95.1% | 99.8% | 75.1% |
 | turncount | 73.0% | 94.3% | 99.9% | 68.8% |
 | official fit, Sept 2026, with hand marks and a graphics card | 78.3% | 99.0% | 100.0% | 77.5% |
 
 The numbers of the other tools are from SpiraFolia's page. Those of DETOUR and of the official fit are ours. On both scrolls DETOUR's judge had never seen the scroll.
 
-**Three more heights of PHerc. Paris 4.** The same page scores the other tools at three more heights of this scroll. We counted each of them once, by the scroll's name alone, and changed nothing afterwards. Right, of all points:
+**Three more heights of PHerc. Paris 4.** The same page scores the other tools at three more heights of this scroll. We counted each of them by the scroll's name alone, and the judge had never seen this scroll. Right, of all points:
 
-| Height, in voxels of 9.6 µm | sheetwalk | SpiraFolia | DETOUR 0.3.1 | turncount |
-|---|---|---|---|---|
-| z 8,320 to 9,088 | 77.8% | 78.5% | **66.9%** | 64.0% |
-| z 9,984 to 10,752 | 66.5% | 66.1% | **53.8%** | 43.2% |
-| z 13,824 to 14,592 | 74.6% | 72.8% | **69.1%** | 67.5% |
-| z 15,232 to 16,000, the table above | 77.9% | 75.1% | **75.4%** | 68.8% |
+| Height, in voxels of 9.6 µm | sheetwalk | SpiraFolia | DETOUR 0.4.0 | the same with `--fibres` | turncount |
+|---|---|---|---|---|---|
+| z 8,320 to 9,088 | 77.8% | 78.5% | **66.8%** | **73.5%** | 64.0% |
+| z 9,984 to 10,752 | 66.5% | 66.1% | **53.9%** | **54.8%** | 43.2% |
+| z 13,824 to 14,592 | 74.6% | 72.8% | **69.5%** | **71.2%** | 67.5% |
+| z 15,232 to 16,000, the table above | 77.9% | 75.1% | **75.4%** | **75.4%** | 68.8% |
 
-- **DETOUR is second in two of these five tests, and third in the other three.** On PHerc. 0139 the second and the third are half a point apart. At the three new heights DETOUR falls behind sheetwalk and SpiraFolia by 4 to 13 points.
-- **What goes wrong there is the count.** Where DETOUR has a surface its turn is right at 98.7% of the points in the table above, but at 87.2%, 79.2% and 95.2% at the three new heights. Most of the rest is one turn off.
+`--fibres` is an option that DETOUR has [learned from SpiraFolia](#what-we-took-over-from-these-tools).
+
+- **DETOUR is second in one of these five tests, and third in the other four.** On PHerc. 0139 it is 0.4 points behind SpiraFolia. Version 0.3.1 was half a point ahead of it. The bullet on smoothing below says why we gave that up. At the three new heights DETOUR falls behind sheetwalk and SpiraFolia by 3 to 13 points, and with `--fibres` by 2 to 12.
+- **What goes wrong there is the count.** Where DETOUR has a surface its turn is right at 98.7% of the points in the table above, but at 87.4%, 79.4% and 95.1% at the three new heights. Most of the rest is one turn off.
 - **A stricter test shows where.** The rule gives every segment its own best number. So it can't see a whole segment that is numbered too high. At z 15,232 the official fit, the names of the segments and DETOUR all agree, so we tied the segments together there, and one number had to do for all of them. By this test DETOUR has the right turn at 97% of the points that it covers at z 15,232, 91% at 13,824, 83% at 8,320 and 70% at 9,984. At 8,320 most of the errors are one turn too many. They begin some 40 to 65 turns from the core, on a part of the way round.
-- **Two gentler balances of the count did not mend it.** Each helped at one or two of these heights and did more harm at another. So the count stays as it is.
-- **It covers less than the best.** Most of the papyrus that it misses by this rule it passes a little further away: at z 15,232 it comes within 77 µm of 98.3% of the points.
+- **Two gentler balances of the count did not mend it.** Each helped at one or two of these heights and did more harm at another. So the balance stays as it is. What did help is an idea of another tool: [papyrus fibres as threads](#what-we-took-over-from-these-tools).
+- **It covers less than the best.** Most of the papyrus that it misses by this rule it passes a little further away: at z 15,232 it comes within 77 µm of 98.3% of the points. And a part of it is not DETOUR's: the traced surfaces have [waves of their own](#against-the-raw-scan-itself).
 - **In another test of that page it lies between the others,** again at z 15,232. That test takes two points and asks whether the number of turns between them is right. For neighbouring turns DETOUR has 98.5% right, and 97.7% for points two or three turns apart. turncount has 99.0% and 98.9%, sheetwalk 98.7% and 99.1%, SpiraFolia 97.6% and 93.9%.
-- **Smoother surfaces helped.** Those of version 0.3.0 were rougher, and with them DETOUR reached 66.9% and 74.9%. How far a surface is smoothed, 0.6 mm to each side, we chose on PHerc. 0139 by this test. PHerc. Paris 4 had no say in it. Ink reads the same on both kinds: over four pairs of a turn and a published layer the correlation with the published ink is 0.58 on the smooth surfaces and 0.59 on the rough ones, and chance makes differences of that size.
+- **Smoothing wins points here, but too much of it is a fault.** The surfaces of version 0.3.0 were not smoothed at the end, and with them DETOUR reached 66.9% and 74.9%. Version 0.3.1 smoothed them over 0.6 mm to each side. We had chosen that width on PHerc. 0139 by this very test. The [raw scan](#against-the-raw-scan-itself) then showed that such a surface no longer follows the small waves of the papyrus. So version 0.4.0 smooths over 0.3 mm. At the four heights of PHerc. Paris 4 that changes next to nothing in this test: DETOUR has 66.8%, 53.9%, 69.5% and 75.4%, and it had 66.9%, 53.8%, 69.1% and 75.4%. On PHerc. 0139 it costs points: on the top 7.7 cm DETOUR had 68.9% and has 68.0% now, and on the whole of that scroll 67.8% and 67.1%. The hand-made layers that this test compares with are smooth themselves, so it rewards smooth surfaces. Ink reads the same on smooth and on rough surfaces: over four pairs of a turn and a published layer the correlation with the published ink is 0.58 on the smooth ones and 0.59 on the rough ones, and chance makes differences of that size.
 - **Some of the errors are in the layers.** Published layers slide from one sheet to the next. A volunteer, cwklurks, has built [a tool that undoes this](https://github.com/cwklurks/layerslip) and published [ten layers of PHerc. 0139 in a corrected form](https://huggingface.co/datasets/connaaa/PHerc0139-windings-40-49-layerslip), w040 to w049, made without DETOUR. On the published form of these ten DETOUR has the right turn at 73% of the points that it covers, and on the corrected one at 96%.
 - **Is our copy of the test the same?** SpiraFolia's page scores the official fit too, by a softer form of the rule, where a surface may lie up to 20 voxels away: 92.9% on the right turn, 99.9% at most one off. Our copy gives it 93.2% and 99.8%. One thing favours DETOUR a little. The layers of PHerc. 0139 were traced on the 2.4 µm scan, where DETOUR works too. The others work on the 9.4 µm scan, and the official map from one scan to the other is typically off by 7 µm.
 
@@ -122,6 +124,49 @@ The scroll team has traced single papyrus fibres of PHerc. 0139 by hand, from ne
 - **Who knew the fibres?** The author of pherc139-unrolled chose between settings with them, and says so. DETOUR has never seen them, and we don't tune it on them.
 - **Do we use the program as its author does?** We ran it once on the published surfaces of pherc139-unrolled. That gave 47.6% in the first column, where the page has 49.6%. The page reads them on a finer grid, which by its own words is worth about one point.
 - **How sharp is this ruler?** Less sharp than it looks. PHerc. Paris 4 has hand-traced fibres too, and sheets that the scroll team made by hand. At the four heights of the strict test above, 2.4 m of its fibres run where there are two of these sheets one turn apart and two of DETOUR's. By a simpler measure of our own we asked how much of that length lies within a quarter of a turn of its fibre's middle number. On the sheets made by hand it is 49.6%, on DETOUR's 61.8%. The gap is 12 points, and 8 to 16 when the 172 fibres are drawn again at random. Within half a turn it is 78% and 82%, and within a whole turn 96% and 95%, which is no clear difference. So even sheets made by hand keep only half of the length to within a quarter turn. This is well-kept papyrus and an eighth of the fibres there. It says nothing about the outer turns, where DETOUR loses most.
+
+### Against the raw scan itself
+
+All these tests take papyrus that people traced as the truth. But how exactly does such a trace follow its papyrus? The CT scan can answer that, and it takes no work by hand. The inner side of a sheet, the one that was written on, is an edge in the scan: air in front of it, papyrus behind it. A surface that follows its sheet exactly keeps one distance from this edge. So [our script](../benchmarks/papyrus_edge.py) measures how much the distance varies from place to place. It takes patches of 0.6 by 0.6 mm, the same ones for every tool, and gives the spread of the distances. Less is better. If the edge lay anywhere by chance, the spread would be 42 µm. We took two blocks of the scan at every height, 1.2 mm high each, and every patch in them. sheetwalk and pherc139-unrolled are the tools whose surfaces of these scrolls we could load.
+
+| Spread, in µm | Traced by hand | sheetwalk 1.1.0 | pherc139-unrolled | DETOUR 0.3.2 | DETOUR 0.4.0 |
+|---|---|---|---|---|---|
+| PHerc. Paris 4, z 8,320 | 25.3 | 19.2 |  | 17.1 | **12.8** |
+| PHerc. Paris 4, z 9,984 | 28.8 | 20.9 |  | 16.9 | **14.8** |
+| PHerc. Paris 4, z 13,824 | 27.0 | 23.3 |  | 21.4 | **14.5** |
+| PHerc. Paris 4, z 15,232 | 26.1 | 21.3 |  | 20.4 | **13.4** |
+| PHerc. 0139, in its 2.4 µm scan | 18.6 | 11.0 | 11.8 | 15.2 | **9.7** |
+| PHerc. 0139, in its 9.4 µm scan | 18.5 | 12.1 | 10.6 | 16.2 | **10.1** |
+
+![A cut through the raw CT scan along 17 mm of one sheet of papyrus, in three rows. The bright sheet rises and falls in small waves. The surface that people traced by hand, a dashed orange line, runs straight through some of them. DETOUR's, a blue line, goes along with most](edge.jpg)
+
+*One sheet of PHerc. Paris 4 near z 8,320, cut across and laid straight. Its written side is the lower edge of the bright band. We took the stretch on which the surfaces scatter most nearly as they do in the whole test at this height, and the numbers are those of the whole test. Scan: Vesuvius Challenge, CC BY-NC 4.0.*
+
+- **DETOUR's surfaces follow their sheets more steadily than the others in every row,** and about twice as steadily as those that people made by hand, which the tests above take as the truth. Where a trace and DETOUR's surface part, that goes along with the waves of the trace (correlation 0.53 to 0.61 at the four heights, measured along DETOUR's rays) and hardly with those of DETOUR (0.07 to 0.13). So a part of what DETOUR "does not cover" above is not DETOUR's error.
+- **The test found a fault in DETOUR.** Version 0.3.1 smoothed its surfaces over 0.6 mm to each side, because that gave the most points in the strict test on PHerc. 0139. The scan shows the price: such a surface leaves out waves that the papyrus really has. On PHerc. 0139 DETOUR 0.3.2 fell behind sheetwalk and pherc139-unrolled there. Version 0.4.0 smooths half as far.
+- **What this test can't tell.** It doesn't say whether a turn has the right number. It looks only where all surfaces have the same sheet and its edge is clear under each of them, at 57% to 84% of the patches. It sees no wave that is narrower than 0.6 mm: in the narrow dents of the picture all three surfaces, DETOUR's too, lie above the bottom.
+- **Does DETOUR have an advantage?** It works from a prediction that was made from the 2.4 µm scan, the one that this test reads too. That is why the last row takes the other scan of PHerc. 0139, which this prediction was not made from, and in which pherc139-unrolled was made.
+
+### What we took over from these tools
+
+SpiraFolia, sheetwalk, turncount and pherc139-unrolled are open source under the MIT licence. So we read how the best of them work and tried their ideas on DETOUR. We tried them on PHerc. Paris 4, at the four heights above. An idea had to help there without doing harm at any height.
+
+**One passed: papyrus fibres as threads.** The scroll team has made maps of the papyrus fibres in six scrolls. A fibre lies in one sheet. So where one runs over two pieces of a sheet, both belong to the same turn, also when the papyrus between them is torn or missing. SpiraFolia has shown how much these maps can help a count. DETOUR follows the fibres in its way, and [`detour-roll --fibres`](commands.md#count-the-turns-of-a-scroll) turns it on.
+
+- **It mends the count.** With all segments tied together, as in the stricter test above, the right turn goes from 82.9% of the points that DETOUR covers to 90.7% at z 8,320, from 70.4% to 72.8% at 9,984 and from 90.9% to 92.6% at 13,824. At 15,232 it stays at 97%. Fibres of this scroll that people traced by hand keep their turn on more of their length: 46.9% where it was 42.5%, 33.0% where it was 29.0%, 48.8% where it was 46.4%, and 58.6% where it was 56.1%.
+- **These numbers are practice, and they flatter.** We chose the settings at these four heights, and the network that drew the fibre map had learned from this very scroll.
+- **On PHerc. 0139 it brings nothing.** The network had not learned from that scroll. We counted all of it once more, with fibres. The 37 published layers keep their numbers, the title stays on one sheet, and the turns fit each other a little better. But they agree a little less with the [independent unrolling](#the-whole-scroll-from-edge-to-edge): at 83.4% of its points on the turns 5 to 65, where it was 85.2%. So every number of PHerc. 0139 on these pages is that of the count without fibres, and `--fibres` is an option and not the rule.
+- **A trap had to be closed first.** A fibre that a program follows can slip onto the next sheet, and then it ties two turns together. When every tie counted, whole turns were lost at z 13,824 and on PHerc. 0139. So a tie counts only where at least 60% of the fibres around it lead to the same sheet, and where two crossings or more stand behind it. sheetwalk cleans its own links by a similar vote, and we took that over too. It brings the share of wrong ties from 2% to 8% down to 1% to 5%.
+- **Half the resolution of the fibre map is enough.** At voxels of 38 µm the ties are as often right as at 19 µm, for a seventh of the download. So DETOUR reads it at 38 µm.
+
+**One looked good and failed: pulling the finished surfaces onto a second map.** sheetwalk pulls its finished windings onto the sheets of a surface map, and SpiraFolia builds its surfaces from the crests of that map. We moved every point of DETOUR's surfaces onto the crest next to it, by at most 28 µm. By the strict rule that gave 0.3 to 2.4 points more, at all four heights. Then we asked the raw scan, in the form of the test that we had first, along DETOUR's own rays and before the surfaces are smoothed for the last time. There the pull made the spread larger at all four heights: 12 to 15 µm, where it had been 9 to 10 µm. The surfaces had only come closer to the traced ones. So DETOUR does without it.
+
+**The rest did not pass either.** Each of these helped at one or two heights and did harm at another, or helped nowhere:
+
+- the scroll team's map of how many sheets fit into a gap, as a second opinion on every gap (sheetwalk and windvote use it)
+- the surface map that the other tools read, for the count: with it DETOUR 0.3.2 had 67.0% and 53.7% of all points right at the first two heights, and with its own map 66.9% and 53.8%
+- counting a doubtful face between two sheets once, and not once for every ray that crosses it. Hand-traced fibres of PHerc. Paris 4 kept their turn on up to 4 points more of their length, but PHerc. 0139 lost some 16 of its 105 turns
+- a judge that has learned from whole faces between traced sheets, a cheaper price for "one turn more", rays half-way between DETOUR's own, and a gentler way of laying out the sheets
 
 ## PHerc. 0139, where 37 layers are published
 
@@ -562,6 +607,13 @@ The comparison [side by side with other tools](#side-by-side-with-other-tools) n
 
 ```bash
 python benchmarks/traced_papyrus.py paris4 benchmarks/paris4_traced.npz
+```
+
+The test [against the raw scan](#against-the-raw-scan-itself) takes any surfaces. The first ones say where to look, `@4` marks surfaces in voxels four times as large, and a text file may stand for a list of folders. For one block of 1.2 mm of height it loads about half a gigabyte of the scan:
+
+```bash
+python benchmarks/papyrus_edge.py traced=SEGMENTS detour=paris4/turns sheetwalk=WINDINGS@4 \
+    --scan $P/volumes/20260411134726-2.400um-0.2m-78keV-masked.zarr --axis paris4/umbilicus.json --heights 60928 61440
 ```
 
 For PHerc. 0139 take the command [for that scroll](commands.md#count-the-turns-of-a-scroll) with `--z0 7400 --z1 31100 --judge judges/without_pherc0139.npz`, and the file `benchmarks/pherc0139_traced.npz`. That judge has learned from the 48-turn sheet of PHerc. Paris 4 alone. The judge that comes with DETOUR has learned from both scrolls. Then see where the 37 published layers lie, in about three minutes and with a download of 0.8 GB, and how evenly the columns follow each other:

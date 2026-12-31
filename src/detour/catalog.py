@@ -82,6 +82,19 @@ def map_and_scan(map_or_name: str, scan: str | None) -> tuple[str, str]:
     return scroll_files(map_or_name) if scan is None else (map_or_name, scan)
 
 
+def fibre_map(scan: str) -> str | None:
+    """The address of the map of papyrus fibres that the team has made from this scan, the oldest where there are several.
+
+    None where there is none. The catalog names only the folder, and some folders do not hold the file that describes the map.
+    """
+    _, name, scroll = _scroll(scan)
+    for folder in sorted(at for at in _files(scroll["volumes"][name], "lasagna") if "/fibers/" in at) if scroll else []:
+        held = download(f"{OPEN_DATA}/?list-type=2&delimiter=/&prefix={folder.removeprefix(OPEN_DATA + '/')}/") or b""
+        if found := re.search(r"<Key>([^<]+\.lasagna\.json)</Key>", held.decode()):
+            return f"{OPEN_DATA}/{found[1]}"
+    return None
+
+
 def scan_address(scan_id: str) -> str | None:
     """The address of the scan of the open data with this id, or None where the catalog has no such scan."""
     for about in _samples(OPEN_DATA).values():

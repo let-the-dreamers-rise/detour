@@ -27,7 +27,7 @@ from .barcode import (
     renumbered,
 )
 from .between import BEYOND, Judge, brightness
-from .catalog import FLAGS, map_and_scan, winding_flags
+from .catalog import FLAGS, fibre_map, map_and_scan, winding_flags
 from .cut import draw_cut
 from .doubts import (
     adrift,
@@ -37,6 +37,7 @@ from .doubts import (
     torn_apart,
     torn_in_words,
 )
+from .fibres import Fibres, tied
 from .heights import at_odds, in_heights
 from .lines import UNIT, across_border, expected
 from .mend import in_words, mended
@@ -71,7 +72,7 @@ from .volume import web_address
 from .windings import write_windings
 
 CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
-AROUND = 8  # points of a surface on each side of one, 0.6 mm, by which that one is smoothed
+AROUND = 4  # points of a surface on each side of one, 0.3 mm, by which that one is smoothed; more would even out waves that the papyrus has
 MOST = 2.0  # units, 19 µm, by which smoothing moves a point at most
 OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie as far apart as these rows
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
@@ -188,7 +189,16 @@ class Count:
         return sorted(full)
 
     def slab(self, k: int) -> Slab:
-        return Slab.of(self.work.get(f"slab_{k:02d}"))
+        slab = Slab.of(self.work.get(f"slab_{k:02d}"))
+
+        def follow():
+            a, b, passed, weight = tied(self.scroll.fibres, self.rays, slab.ring, self.workers)
+            self.say(f"slab {k + 1}: papyrus fibres tie {len(a):,} pairs of patches together")
+            return {"a": a, "b": b, "passed": passed.astype(np.int8), "weight": weight.astype(np.float32)}
+
+        if self.scroll.fibres:
+            slab.fibres = tuple(self.work.get(f"fibres_{k:02d}", follow)[name] for name in ("a", "b", "passed", "weight"))
+        return slab
 
     def find_winding(self, given: str | None = None) -> dict:
         """Sets `seam`: the turn that follows on turn t over the end of the last ray is t + `seam`. Returns how it is known.
@@ -371,6 +381,9 @@ class Count:
             parted = float(up[link][(turn[b] - turn[a] != d)[link]].sum() / max(up[link].sum(), 1e-9))
             z = self.heights[k][[0, -1]] * self.scroll.pace
             about = {"z": z.tolist(), "lines": len(slab.ring.lines.radius), "cost": cost(turn, a, b, d, up, down)}
+            if slab.fibres:
+                a, b, passed, weight = slab.fibres
+                about["fibres_parted"] = float(weight[turn[b] - turn[a] != self.seam * passed].sum() / max(weight.sum(), 1e-9))
             slabs.append(about | {"links_parted": parted, "confirmed": None})
             codes.append([evened(v) for v in slab.codes(turn, self.seam)])
             parts += in_heights(np.stack(codes[-1]), self.heights[k] * self.scroll.pace)
@@ -522,6 +535,14 @@ def run(args) -> dict:
     say(f"the scan is {args.scan}")
     scroll = open_scroll(args.map, args.scan, args.axis, args.voxel_um)
     pace = scroll.pace
+    if args.fibres or args.fibre_map:
+        args.fibre_map = args.fibre_map or fibre_map(args.scan)
+        if not args.fibre_map:
+            raise ValueError(
+                "The scroll team's catalog has no map of papyrus fibres for this scan. Leave --fibres out, or give a map with --fibre-map."
+            )
+        scroll.fibres = Fibres.open(args.fibre_map, scroll.scan.volume, pace)
+        say(f"the map of papyrus fibres is {args.fibre_map}")
     low, high = (None if z is None else z / pace for z in (args.z0, args.z1))
     if scroll.axis is None:
         scroll.axis = find_axis(scroll.map, low or 0.0, np.inf if high is None else high, args.workers)
@@ -536,6 +557,8 @@ def run(args) -> dict:
     say(f"the map is read at {scroll.map.size * UNIT:.1f} µm, the scan at {scroll.scan.size * UNIT:.1f} µm")
     inputs = {"map": args.map, "scan": args.scan, "axis": (web_address(args.axis) or os.path.abspath(args.axis)) if args.axis else "found"}
     inputs |= {"heights": ends, "voxel size": UNIT / pace, "judge": args.judge, "straight rays": args.straight}
+    if scroll.fibres:
+        inputs["map of fibres"] = web_address(args.fibre_map) or os.path.abspath(args.fibre_map)
     work = Work(os.path.join(args.out, "work"), inputs)
     count = Count(scroll, slabs, work, Judge(args.judge), args.straight, args.workers, say)
     winding = count.find_winding(args.winds)
@@ -576,6 +599,8 @@ def main(argv=None) -> int:
     p.add_argument("--mm", type=float, help="count only so many millimetres of the height, in the middle of the roll")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")
     p.add_argument("--winds", choices=("in", "out"), help="which way the papyrus winds from the x axis to the y axis (default: found)")
+    p.add_argument("--fibres", action="store_true", help="follow the papyrus fibres too, in the scroll team's map of them for this scan")
+    p.add_argument("--fibre-map", metavar="MAP", help="the same with another map of the fibres: a .lasagna.json file or its address")
     p.add_argument("--no-mend", action="store_true", help="leave the count as it is where the heights are at odds, and only say so")
     p.add_argument("--straight", action="store_true", help="send straight rays out from the axis, as for a roll that was never crushed")
     p.add_argument("--judge", help="other weights for the judge than the ones that come with the package")

@@ -14,6 +14,7 @@ import numpy as np
 from .axis import Axis, load_axis
 from .barcode import HIGH, SURE, place, strip_codes
 from .between import BACKWARDS, BEYOND, Judge, Pairs, in_the_open, read_between
+from .fibres import Fibres
 from .lines import BLOCK, UNIT, Lines, Ring, find_lines
 from .rays import KNOT, Rays
 from .sense import once_round
@@ -25,6 +26,7 @@ ROWS = 256  # rows of a slab
 PART = 128  # rows of the parts that are counted first; a rest at the top with fewer is added to the slab below
 FINE = 4  # radii are kept in two bytes, in steps of 1 / FINE of a unit, which is as fine as lines are found
 LINK = 62.5  # what it costs to part two patches by a turn, for every fully trusted link between them
+FIBRE = 150.0  # what it costs to part two patches by a turn, for every ray that fibres cross on both
 HINT = 0.15  # what it costs to be a turn off what the other slabs say, for every line of a patch
 SCALE = 4.0  # costs are rounded to 1 / SCALE
 
@@ -38,6 +40,7 @@ class Scroll:
     axis: Axis | None  # None until it is found
     pace: float  # voxels of the scan in one unit
     finer: int  # voxels of the scan along one of the map's finest level
+    fibres: Fibres | None = None  # a map of the papyrus fibres, where the count is to follow them, too
 
 
 def voxel_size(name: str) -> float | None:
@@ -111,6 +114,7 @@ class Slab:
     pairs: Pairs  # patches that follow each other, with the readings named `names`
     up: np.ndarray  # what a pair costs on every ray when it lies more than 0, 1, 2 and 3 turns apart
     down: np.ndarray  # and when it lies less than that apart
+    fibres: tuple | None = None  # patches that fibres tie together, see `fibres.tied`
 
     @classmethod
     def read(cls, scroll: Scroll, rays: Rays, heights, judge: Judge, names, light, workers: int) -> "Slab | None":
@@ -139,7 +143,8 @@ class Slab:
 
         *pairs, up, down = kept(p.inner, p.outer, p.rays, p.readings.T, self.up, self.down)
         patch = np.where((ring.patch >= 0) & gone[ring.patch], -1, ring.patch)
-        return Slab(replace(ring, patch=patch, links=kept(*ring.links), seam=kept(*ring.seam)), Pairs(*pairs[:3], pairs[3].T, p.names), up, down)
+        ring = replace(ring, patch=patch, links=kept(*ring.links), seam=kept(*ring.seam))
+        return Slab(ring, Pairs(*pairs[:3], pairs[3].T, p.names), up, down, self.fibres and kept(*self.fibres))
 
     def arrays(self) -> dict:
         r, p = self.ring, self.pairs
@@ -158,7 +163,10 @@ class Slab:
         return cls(ring, Pairs(v["inner"], v["outer"], v["rays"], v["readings"], v["names"].tolist()), v["up"], v["down"])
 
     def wishes(self, seam: int | None):
-        """All evidence as `turns.number` takes it, and which of it are links. Without `seam` the last ray and ray 0 are not linked."""
+        """All evidence as `turns.number` takes it, and which of it are links from ray to ray and from row to row.
+
+        Without `seam` nothing is said of the way from the last ray to ray 0.
+        """
         (a, b, w), p = self.ring.links, self.pairs
         parts = [(a, b, np.zeros(len(a), int), LINK * w, LINK * w, np.ones(len(a), bool))]
         if seam is not None:
@@ -167,6 +175,9 @@ class Slab:
         for turn, (up, down) in enumerate(zip(self.up, self.down)):
             k = np.flatnonzero((up > 0) | (down > 0))
             parts.append((p.inner[k], p.outer[k], np.full(len(k), turn), up[k] * p.rays[k], down[k] * p.rays[k], np.zeros(len(k), bool)))
+        if self.fibres:
+            a, b, passed, weight = self.fibres if seam is not None else (v[self.fibres[2] == 0] for v in self.fibres)
+            parts.append((a, b, (seam or 0) * passed.astype(int), FIBRE * weight, FIBRE * weight, np.zeros(len(a), bool)))
         return [np.concatenate(v) for v in zip(*parts)]
 
     def count(self, seam: int, workers: int = 4, watch=None, begun=None) -> tuple[np.ndarray, np.ndarray]:

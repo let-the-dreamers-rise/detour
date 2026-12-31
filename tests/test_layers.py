@@ -58,6 +58,11 @@ def read(folder):
     return stack.read(0, tuple((0, n) for n in stack.shape))
 
 
+def test_a_box_beside_the_scan_is_empty(scan):
+    beside = Prediction(scan).read(0, ((0, 300), (201, 209), (100, 110)))  # the last parts of the scan are not full: they reach to 256
+    assert beside.shape == (300, 8, 10) and not beside.any()
+
+
 @pytest.mark.parametrize("mirrored", [False, True])
 def test_higher_layers_lie_nearer_to_the_reader(scan, tmp_path, mirrored):
     folder = surface(tmp_path / "t007", mirrored)

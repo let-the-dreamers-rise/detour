@@ -46,9 +46,9 @@ def download(address: str) -> bytes | None:
 
 
 class Prediction:
-    """A surface prediction pyramid. Boxes are given and returned in level-0 voxels, z y x."""
+    """A volume at several sizes of voxels, such as a surface prediction. Boxes are given and returned in voxels of the level that is read, z y x."""
 
-    def __init__(self, path: str, threads: int = 16, keep: int = KEEP_BYTES):
+    def __init__(self, path: str, threads: int = 16, keep: int = KEEP_BYTES, finest: int = 0):
         self.remote = web_address(path) is not None
         self.path = (web_address(path) or path).rstrip("/")
         self.threads, self.keep = threads, keep
@@ -57,7 +57,7 @@ class Prediction:
         self._kept_bytes = self.received = 0
         self._lock = threading.Lock()
         self._reported = time.monotonic()
-        self.shape = tuple(self.meta(0)["shape"])
+        self.shape = tuple(self.meta(finest)["shape"])
 
     def _get(self, key: str) -> bytes | None:
         """The bytes of one object, or None where the store does not hold it (an empty chunk)."""
@@ -110,9 +110,7 @@ class Prediction:
         if level not in self._meta:
             raw = self._get(f"{level}/.zarray")
             if raw is None:
-                raise FileNotFoundError(
-                    f"{self.path} has no level {level} (.zarray not found). DETOUR reads OME-Zarr version 2 surface predictions with levels 0 and 1."
-                )
+                raise FileNotFoundError(f"{self.path} has no level {level} (.zarray not found). DETOUR reads OME-Zarr version 2.")
             self._meta[level] = json.loads(raw)
         return self._meta[level]
 
@@ -147,7 +145,7 @@ class Prediction:
                 dst[0], data, src[0] = slice(a, b), data[planes[a:b] - index[0] * chunks[0]], slice(None)
             out[tuple(dst)] = data[tuple(src)]
 
-        ranges = [range(max(a, 0) // c, -(-min(b, n) // c)) for (a, b), c, n in zip(box, chunks, m["shape"])]
+        ranges = [range(max(a, 0) // c, -(-min(b, n) // c) if a < n else 0) for (a, b), c, n in zip(box, chunks, m["shape"])]
         if planes is not None:
             ranges[0] = [z for z in ranges[0] if z in set(planes // chunks[0])]
         jobs = [(z, y, x) for z in ranges[0] for y in ranges[1] for x in ranges[2]]

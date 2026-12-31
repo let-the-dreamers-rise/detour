@@ -13,6 +13,7 @@ import numpy as np
 import scipy.ndimage as ndi
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
 
 RAYS = 1440  # rays per turn
 UP = 128.0  # height between two cross-sections in which the rays are drawn; between them they are interpolated
@@ -476,6 +477,88 @@ class Rays:
         out = np.empty((2, len(radius)), np.float32)
         _ahead(radius, start, first, f, rise, *_steps(part), out)
         return out
+
+
+@numba.njit(cache=True, nogil=True, inline="always")
+def _knot(way, k, f, ray, m, d):
+    """One coordinate of point m of a ray at share f of the way from cross-section k to the next."""
+    above, ray = min(k + 1, len(way) - 1), ray % way.shape[1]
+    return way[k, ray, m, d] * (1 - f) + way[above, ray, m, d] * f
+
+
+@numba.njit(cache=True, nogil=True)
+def _in_cell(way, k, f, ray, m, y, x):
+    """Where a point lies in the cell between two rays and between points m and m + 1 of them: its shares of the way to the next ray and outwards.
+
+    Within the cell both are between 0 and 1. For a point outside they show in which direction it lies.
+    """
+    ay, ax = _knot(way, k, f, ray, m, 0), _knot(way, k, f, ray, m, 1)
+    by, bx = _knot(way, k, f, ray + 1, m, 0) - ay, _knot(way, k, f, ray + 1, m, 1) - ax
+    cy, cx = _knot(way, k, f, ray, m + 1, 0) - ay, _knot(way, k, f, ray, m + 1, 1) - ax
+    dy, dx = _knot(way, k, f, ray + 1, m + 1, 0) - ay - by - cy, _knot(way, k, f, ray + 1, m + 1, 1) - ax - bx - cx
+    y, x, u, v = y - ay, x - ax, 0.5, 0.5
+    for _ in range(4):
+        oy, ox = y - (by * u + cy * v + dy * u * v), x - (bx * u + cx * v + dx * u * v)
+        uy, ux, vy, vx = by + dy * v, bx + dx * v, cy + dy * u, cx + dx * u
+        det = uy * vx - ux * vy
+        if abs(det) < 1e-6:
+            break
+        u += min(max((oy * vx - ox * vy) / det, -3.0), 3.0)
+        v += min(max((uy * ox - ux * oy) / det, -3.0), 3.0)
+    return u, v
+
+
+@numba.njit(cache=True, nogil=True)
+def _find(points, first, way, k, f, near, ray, r):
+    """Follows every path from cell to cell, beginning at the point of a ray that is `near` its first point. NaN from where the way is lost."""
+    knots = way.shape[2]
+    for q in range(len(first) - 1):
+        j, m = near[q] // knots, min(near[q] % knots, knots - 2)
+        for p in range(first[q], first[q + 1]):
+            found = False
+            for _ in range(80):
+                u, v = _in_cell(way, k[p], f[p], j, m, points[p, 1], points[p, 2])
+                beside = -1e-3 <= u <= 1.001
+                if beside and -1e-3 <= v <= 1.001:
+                    found = True
+                    break
+                aside, on = int(min(max(np.floor(u), -6.0), 6.0)), min(max(m + int(min(max(np.floor(v), -3.0), 3.0)), 0), knots - 2)
+                if aside == 0 and on == m:  # before the first point of the ray or beyond its last one
+                    found = beside
+                    break
+                j, m = j + aside, on
+            if not found:
+                ray[p : first[q + 1]] = np.nan
+                r[p : first[q + 1]] = np.nan
+                break
+            ray[p], r[p] = j + u, (m + v) * KNOT
+
+
+class Finder:
+    """Finds the rays that points in space lie on, the reverse of `Rays.place`, between two heights."""
+
+    def __init__(self, rays: "Rays", low: float, high: float):
+        self.rays = rays
+        (self.lowest, top), _ = rays._between(np.array([low, high], float))
+        top = min(top + 1, len(rays.way) - 1)
+        self.trees = [cKDTree(rays.way[k].reshape(-1, 2)) for k in range(self.lowest, top + 1)]
+
+    def find(self, points: np.ndarray, first: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The ray, with a fraction, and the distance along it for every point (z, y, x) of some paths; `first` says where each path begins.
+
+        The rays are counted on over the last one, so that a path which passes ray 0 makes no step there. Both are NaN from where a
+        path leaves the rays.
+        """
+        k, f = self.rays._between(points[:, 0].astype(float))
+        begin = first[:-1]
+        section = np.clip(k[begin] + (f[begin] > 0.5), self.lowest, self.lowest + len(self.trees) - 1)
+        near = np.zeros(len(begin), np.int64)
+        for at in np.unique(section):
+            here = section == at
+            near[here] = self.trees[at - self.lowest].query(points[begin[here], 1:])[1]
+        ray, r = np.empty(len(points)), np.empty(len(points))
+        _find(points, first, self.rays.way, k, f, near, ray, r)
+        return ray, r
 
 
 def straight_rays(axis, low: float, high: float, length: float) -> Rays:
