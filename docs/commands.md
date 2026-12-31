@@ -47,21 +47,28 @@ A mistake that goes through all heights alike breaks none of these rules. So if 
 ## Load a scroll that is numbered already
 
 ```bash
-detour-get PHerc0211 -o sealed
+detour-get PHerc0139 -o whole
 ```
 
-Counting the turns of a whole scroll takes hours. Its numbers fit into a few files, so nobody has to count it twice. This loads PHerc. 0211, a sealed scroll of the 2027 Grand Prize, over 15.6 of its 17 cm of height: 98 MB. `detour-get` without a name lists all scrolls that there are, and what is known about their numbers.
+Counting the turns of a whole scroll takes hours. Its numbers fit into a few files, so nobody has to count it twice. There are two:
 
-The folder is like one that `detour-roll` wrote, and the other commands take it. On which turns do your own pieces of this scroll lie, and which papyrus do they leave out? What does an ink model see on turn 40?
+| Name | What it is | To load |
+|---|---|---|
+| `PHerc0139` | the scroll with the 37 published layers, from its upper edge to its lower one: 111 turns over 17.3 cm of height, 10,332 cm² of papyrus. [How sure the numbers are](results.md#the-whole-scroll-from-edge-to-edge) | 125 MB |
+| `PHerc0211` | a sealed scroll of the 2027 Grand Prize: 110 turns over 15.6 of its 17 cm of height, 8,506 cm². [Nobody can check these numbers yet](results.md#pherc-0211-nearly-the-whole-scroll) | 98 MB |
+
+`detour-get` without a name lists them, with what is known about their numbers.
+
+The folder is like one that `detour-roll` wrote, and the other commands take it. On which turns do your own pieces of this scroll lie, and which papyrus do they leave out? And what does an ink model see on turn 64, which is in none of the published layers? Reading all of that turn would take four CPU cores about an hour, so this reads 14 mm of its height:
 
 ```bash
-detour-where sealed my_patches --published --missing -o addresses
-detour-read sealed/turns/t040 -o ink
+detour-where whole my_patches --published --missing -o addresses
+detour-read whole/turns/t064 --z0 20000 --z1 26000 -o ink
 ```
 
 - **What comes along.** Every turn as a surface, `turns.csv`, `roll.json`, `umbilicus.json`, `spiral-inputs.json` and `abs_winding.json`, as [above](#count-the-turns-of-a-scroll), and `README.txt` with a note on how far the numbers can be trusted. The cuts, the strip and the fitter's largest input, `windings/`, stay behind. Whoever wants to start the spiral fitter runs `detour-roll`.
-- **How exact it is.** Of most turns only every other row and column of points is loaded, each place rounded to half a voxel, and `detour-get` puts the points between in again, on a curve through their neighbours. On this scroll, whose turns lie 0.34 mm apart on average, half of all points come back within 3 µm of their place and 95% within 30 µm. About 4% of the points, all at the edges of holes, get lost.
-- **Without DETOUR.** The [zip files](https://let-the-dreamers-rise.github.io/detour/data/index.json) hold ordinary tifxyz surfaces, one point for every 16 voxels. The official import takes all 110 of them as they are.
+- **How exact it is.** Of most turns only every other row and column of points is loaded, each place rounded to half a voxel, and `detour-get` puts the points between in again, on a curve through their neighbours. In PHerc. 0139 half of all points come back within 1 µm of their place and 95% within 13 µm, and in PHerc. 0211, whose scan is coarser, within 3 and 30 µm. The turns lie 0.22 and 0.34 mm apart on average. About 2% and 4% of the points, all at the edges of holes, get lost. Held against the papyrus that people have traced in PHerc. 0139, the loaded turns do as well as those that were packed: 67.7% of it lies on the right turn, and it was 67.8%.
+- **Without DETOUR.** The [zip files](https://let-the-dreamers-rise.github.io/detour/data/index.json) hold ordinary tifxyz surfaces, one point every 0.15 mm. The official import takes all of them as they are.
 
 A run that was stopped goes on where it was. `--site` loads from another address, or from a folder on your computer.
 
@@ -71,7 +78,7 @@ A run that was stopped goes on where it was. `--site` loads from another address
 detour-give strip -o scrolls --note "From z 11900 to 19600, counted with DETOUR 0.3.0. Not held against any published layer yet."
 ```
 
-This packs a scroll that you have numbered into zip files of at most 45 MB, and lists it in `scrolls/index.json`. Put the folder on the web as it is, for example on GitHub Pages, and everybody can load the scroll with `detour-get PHerc0139 --site https://...`. More scrolls packed into the same folder join the list. What you say with `--note` is shown to everybody who loads it, so say there how far the numbers can be trusted. No path of your computer goes along.
+This packs a scroll that you have numbered into zip files of at most 45 MB, and lists it in `scrolls/index.json`. Put the folder on the web as it is, for example on GitHub Pages, and everybody can load the scroll with `detour-get NAME --site https://...`. More scrolls packed into the same folder join the list. What you say with `--note` is shown to everybody who loads it, so say there how far the numbers can be trusted. No path of your computer goes along.
 
 ## Start the official spiral fitter on a new scroll
 

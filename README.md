@@ -52,14 +52,14 @@ Look at `strip/cuts` first: cuts through the roll with every turn in its colour 
 
 To try another scroll, give its name: `detour-roll PHerc0211 --mm 5 -o sealed` counts 5 mm in the middle of a scroll that is still sealed. For files of your own it is `detour-roll PREDICTION --scan SCAN -o strip`, with paths or web addresses.
 
-**Or start from a whole scroll that is numbered already.** Counting one takes hours, loading it a minute or two:
+**Or start from a whole scroll that is numbered already.** Counting one takes hours, loading it a few minutes:
 
 ```bash
-detour-get PHerc0211
-detour-where PHerc0211 --published -o addresses211
+detour-get PHerc0139
+detour-where PHerc0139 --published -o addresses139
 ```
 
-This is PHerc. 0211, a sealed scroll of the 2027 Grand Prize: 110 turns with 8,506 cm² of papyrus, over 15.6 of its 17 cm of height, in 98 MB. The second command says on which of its turns the one piece lies that the scroll team has published. Name pieces of your own instead, and add `--missing` to see which papyrus they leave out. Nobody can check the numbers of this scroll yet: [what is known about them](docs/results.md#pherc-0211-nearly-the-whole-scroll).
+This is PHerc. 0139 from its upper edge to its lower one: 111 turns with 10,332 cm² of papyrus, over 17.3 cm of height, in 125 MB. The second command says on which of its turns the pieces lie that the scroll team has published. Name pieces of your own instead, and add `--missing` to see which papyrus they leave out. `detour-get PHerc0211` loads a sealed scroll of the 2027 Grand Prize, 110 turns with 8,506 cm², over 15.6 of its 17 cm of height. What is known about the numbers: [PHerc. 0139](docs/results.md#the-whole-scroll-from-edge-to-edge), [PHerc. 0211](docs/results.md#pherc-0211-nearly-the-whole-scroll).
 
 | Command | What it does |
 |---|---|

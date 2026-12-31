@@ -36,7 +36,11 @@ jobs:
           cat ink/read.csv book/columns.csv book/readings.csv
           test -s ink/t047.jpg && test -s book/book.pdf && test -s book/index.html && test -s book/banner.jpg
           ls book/pages | head -n 6 && ls -d book/pages/*.tifxyz | wc -l
-          test "$(ls PHerc0211/turns | wc -l)" -eq 110 && cat addresses211/where.csv
+          test "$(ls PHerc0139/turns | wc -l)" -eq 111 && cat addresses139/where.csv
+      - name: The other scroll that is numbered already
+        run: |
+          detour-get PHerc0211
+          test "$(ls PHerc0211/turns | wc -l)" -eq 110
       - name: Five millimetres of a sealed scroll
         run: detour-roll PHerc0211 --mm 5 -o sealed
       - uses: actions/upload-artifact@v6
