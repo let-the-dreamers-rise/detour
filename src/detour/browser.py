@@ -31,7 +31,7 @@ NODES = 4  # points between two whose place in the scan the page knows: nine of 
 GRAIN = 10.0  # micrometres to which these places are rounded
 CELL = 8  # points on each side of a cell of which the page knows who has read it
 CUTS = 5.0  # millimetres of the scroll's height from one cut through it to the next
-UNREAD, KNOWN, NEW = (150, 148, 144), (236, 220, 188), (176, 204, 230)  # papyrus that nobody has read, read on a published surface, on another only
+UNREAD, KNOWN, NEW = (150, 148, 144), (236, 220, 188), (176, 204, 230)  # papyrus that no reading covers, read on a published surface, on another only
 
 
 def smaller(picture: np.ndarray, by: int) -> np.ndarray:

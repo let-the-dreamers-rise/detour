@@ -69,6 +69,8 @@ In the last days of December 2026 several people published tools that number a s
 | [sheetwalk](https://github.com/musicowololo-source/sheetwalk) 1.1.0 | 67.7% | 88.8% | 99.1% | 60.1% |
 | [turncount](https://github.com/YKZidan/turncount) | 65.8% | 61.6% | 98.9% | 40.5% |
 
+DETOUR's row is what `detour-roll` makes of the top 7.7 cm of the scroll. When we count the [whole scroll in one piece](#the-whole-scroll-from-edge-to-edge) it gets 67.8% here, and SpiraFolia is ahead.
+
 **PHerc. Paris 4,** 7.4 mm of its height. The papyrus is that of 22 segments made by hand, at the places where the surface prediction shows them clearly:
 
 | | Covered | Right where covered | At most one turn off | Right, of all points |
@@ -81,12 +83,44 @@ In the last days of December 2026 several people published tools that number a s
 
 The numbers of the other tools are from SpiraFolia's page. Those of DETOUR and of the official fit are ours. On both scrolls DETOUR's judge had never seen the scroll.
 
-- **Where DETOUR has a surface, its turn is right.** On PHerc. Paris 4 it is so more often than with the other three, and nearly as often as with the official fit. On PHerc. 0139 the best three are close together. Of all points DETOUR has right only a little more than SpiraFolia, on both scrolls.
-- **It covers less than the best.** Most of the papyrus that it misses by this rule it passes a little further away: it comes within 77 µm of 98.3% of the points on PHerc. Paris 4.
-- **In another test of that page it lies between the others.** That test takes two points and asks whether the number of turns between them is right. For neighbouring turns DETOUR has 98.5% right, and 97.7% for points two or three turns apart. turncount has 99.0% and 98.9%, sheetwalk 98.7% and 99.1%, SpiraFolia 97.6% and 93.9%.
+**Three more heights of PHerc. Paris 4.** The same page scores the other tools at three more heights of this scroll. We counted each of them once, by the scroll's name alone, and changed nothing afterwards. Right, of all points:
+
+| Height, in voxels of 9.6 µm | sheetwalk | SpiraFolia | DETOUR 0.3.1 | turncount |
+|---|---|---|---|---|
+| z 8,320 to 9,088 | 77.8% | 78.5% | **66.9%** | 64.0% |
+| z 9,984 to 10,752 | 66.5% | 66.1% | **53.8%** | 43.2% |
+| z 13,824 to 14,592 | 74.6% | 72.8% | **69.1%** | 67.5% |
+| z 15,232 to 16,000, the table above | 77.9% | 75.1% | **75.4%** | 68.8% |
+
+- **DETOUR is second in two of these five tests, and third in the other three.** On PHerc. 0139 the second and the third are half a point apart. At the three new heights DETOUR falls behind sheetwalk and SpiraFolia by 4 to 13 points.
+- **What goes wrong there is the count.** Where DETOUR has a surface its turn is right at 98.7% of the points in the table above, but at 87.2%, 79.2% and 95.2% at the three new heights. Most of the rest is one turn off.
+- **A stricter test shows where.** The rule gives every segment its own best number. So it can't see a whole segment that is numbered too high. At z 15,232 the official fit, the names of the segments and DETOUR all agree, so we tied the segments together there, and one number had to do for all of them. By this test DETOUR has the right turn at 97% of the points that it covers at z 15,232, 91% at 13,824, 83% at 8,320 and 70% at 9,984. At 8,320 most of the errors are one turn too many. They begin some 40 to 65 turns from the core, on a part of the way round.
+- **Two gentler balances of the count did not mend it.** Each helped at one or two of these heights and did more harm at another. So the count stays as it is.
+- **It covers less than the best.** Most of the papyrus that it misses by this rule it passes a little further away: at z 15,232 it comes within 77 µm of 98.3% of the points.
+- **In another test of that page it lies between the others,** again at z 15,232. That test takes two points and asks whether the number of turns between them is right. For neighbouring turns DETOUR has 98.5% right, and 97.7% for points two or three turns apart. turncount has 99.0% and 98.9%, sheetwalk 98.7% and 99.1%, SpiraFolia 97.6% and 93.9%.
 - **Smoother surfaces helped.** Those of version 0.3.0 were rougher, and with them DETOUR reached 66.9% and 74.9%. How far a surface is smoothed, 0.6 mm to each side, we chose on PHerc. 0139 by this test. PHerc. Paris 4 had no say in it. Ink reads the same on both kinds: over four pairs of a turn and a published layer the correlation with the published ink is 0.58 on the smooth surfaces and 0.59 on the rough ones, and chance makes differences of that size.
 - **Some of the errors are in the layers.** Published layers slide from one sheet to the next. A volunteer, cwklurks, has built [a tool that undoes this](https://github.com/cwklurks/layerslip) and published [ten layers of PHerc. 0139 in a corrected form](https://huggingface.co/datasets/connaaa/PHerc0139-windings-40-49-layerslip), w040 to w049, made without DETOUR. On the published form of these ten DETOUR has the right turn at 73% of the points that it covers, and on the corrected one at 96%.
 - **Is our copy of the test the same?** SpiraFolia's page scores the official fit too, by a softer form of the rule, where a surface may lie up to 20 voxels away: 92.9% on the right turn, 99.9% at most one off. Our copy gives it 93.2% and 99.8%. One thing favours DETOUR a little. The layers of PHerc. 0139 were traced on the 2.4 µm scan, where DETOUR works too. The others work on the 9.4 µm scan, and the official map from one scan to the other is typically off by 7 µm.
+
+### Along fibres that people traced by hand
+
+The scroll team has traced single papyrus fibres of PHerc. 0139 by hand, from near its top to near its bottom. A fibre lies in one sheet, so along its way the turn number must not change. TAUIL-Abd-Elilah has written [a program](https://github.com/TAUIL-Abd-Elilah/spiral-fit-repair) that asks how much of the fibres' length keeps one number, to within a quarter of a turn. It is the one test from outside that covers the whole height of the scroll, the crushed middle included. We ran it unchanged on [the whole scroll as DETOUR numbered it](#the-whole-scroll-from-edge-to-edge), with the three sets of fibres that its page uses:
+
+| Length of the fibres that keeps its turn | Most of the height, 34.8 m | 4.4 to 6.9 cm below the top, 8.6 m | 7.0 to 9.8 cm, 3.6 m |
+|---|---|---|---|
+| pherc139-unrolled 1.1 | 49.6% | 55.1% | 50.5% |
+| sheetwalk | 46.1% | 50.8% | 49.6% |
+| **DETOUR, cut at a straight line** | **39.6%** | **45.3%** | **40.0%** |
+| **DETOUR, as it writes its turns** | **37.4%** | **44.5%** | **40.2%** |
+| the official spiral fit, repaired by spiral-fit-repair | 39.6% | 48.4% | 51.5% |
+| the official spiral fit as it is | 31.5% | 35.1% | 37.8% |
+
+- **DETOUR does not lead here.** The two other unrollings keep more in all three sets. The repaired official fit keeps more in the two smaller ones, and in the first it is level with the better of DETOUR's two rows. Only the official fit as it is keeps less.
+- **The count in two parts did better.** We tried this test first on our earlier count of the scroll, in two parts. It kept 42.1%, 48.2% and 43.9% when cut at a straight line, and 39.8%, 47.2% and 44.3% as written. Nine tenths of what the one piece loses against it lie on the turns up to 64, at all heights, and we don't know yet why. We don't choose between counts by these fibres, so the one piece stays.
+- **Why two rows?** The program cuts every turn at a straight line from the axis. DETOUR's turns begin at one of its bent rays, which lies 4% of a turn away from that line on average. A fibre that crosses the strip between the two changes its number there, though the surface under it is the same. For the first of the two rows we gave these points, 4.5% of all, the number of the neighbouring turn.
+- **Where it loses.** We read the same fibres ourselves, along DETOUR's bent line. On its turns 8 to 64 it keeps 47% to 56% of the length, on the turns 64 to 96 only 34%, and 44% of the length lies there. From 9.9 to 12.1 cm below the top, where most of the roll is crushed, it is 32%. At 16% of the length DETOUR has no sheet on one side of the fibre or on both, and that counts as lost. With the others it is 10% to 15%. The rest is places where the number jumps.
+- **Who knew the fibres?** The author of pherc139-unrolled chose between settings with them, and says so. DETOUR has never seen them, and we don't tune it on them.
+- **Do we use the program as its author does?** We ran it once on the published surfaces of pherc139-unrolled. That gave 47.6% in the first column, where the page has 49.6%. The page reads them on a finer grid, which by its own words is worth about one point.
 
 ## PHerc. 0139, where 37 layers are published
 
@@ -104,7 +138,7 @@ The judge that comes with DETOUR has learned from this scroll too. In a count of
 
 ## Papyrus that no published layer has
 
-`detour-where strip --published --missing` (see [what nobody has traced yet](commands.md#what-nobody-has-traced-yet)) lays the 37 published layers of PHerc. 0139 on these 111 turns, and lists what is left. Between the first layer and the last one 377 cm² of papyrus lie in none of them. Outside the last one some 50 more turns follow.
+`detour-where strip --published --missing` (see [what the published pieces leave out](commands.md#what-the-published-pieces-leave-out)) lays the 37 published layers of PHerc. 0139 on these 111 turns, and lists what is left. Between the first layer and the last one 377 cm² of papyrus lie in none of them. Outside the last one some 50 more turns follow.
 
 ### A column between two layers
 
@@ -148,36 +182,40 @@ None of the 37 layers reaches further than 6.7 cm below the top of this scroll, 
 - **In step with the layers again.** 36 of the 37 lie mostly on the turn of their own number. The other one is w046 again, which has 89% of its area on the papyrus of w045. Point by point 73% of the 1,522 cm² of the layers lie on the turn of their own number, 20% on another turn, and 7% near no turn.
 - **Two counts, the same numbers.** On the turns where the layers lie, the two counts give the same papyrus the same number at 97% of the points.
 
-The new count begins at another turn near the core, so its numbers are those of the first one less 5. This section uses the new numbers. The rest of this page and the book use the first ones.
+The new count begins at another turn near the core, so its numbers are those of the first one less 5. We call it the second count. Where the sections below give the number of a turn, they mean this count, unless they say otherwise. The rest of this page and the book use the numbers of the first.
 
 ### The whole scroll, from edge to edge
 
-Below the layers one more piece is published, the title of the scroll. It ends 8.7 cm below the top, and further down nothing is published. Nearly four centimetres of the roll are crushed there, and then it is regular again down to its lower edge. We have numbered all of that too:
+Below the layers one more piece is published, the title of the scroll. It ends 8.7 cm below the top, and further down nothing is published. Nearly four centimetres of the roll are crushed there, and then it is regular again down to its lower edge. We have numbered all of it in one count, from edge to edge (z 3,000 to 74,899): 111 turns over 17.3 cm of height, with **10,332 cm² of papyrus**, of which 2,209 cm² are holes that DETOUR filled in.
 
-| | Height | Turns | Papyrus | Of it filled in |
-|---|---|---|---|---|
-| the upper part, above | 7.7 cm | 110 | 4,496 cm² | 796 cm² |
-| the rest, down to the lower edge (z 34,992 to 74,922) | 9.6 cm | 109 | 5,847 cm² | 1,381 cm² |
-| **the whole scroll** | **17.3 cm** | | **10,343 cm²** | 2,177 cm² |
+That is more than a square metre. Another [unrolling of this whole scroll](https://github.com/AndreasHad04/pherc139-unrolled), by AndreasHad04, came out on December 23, 2026. It has 118 turns with 11,853 cm², in the 9.4 µm scan.
 
-That is more than a square metre of papyrus. (Before the second repair below, the upper part had 4,502 cm².) Another [unrolling of this whole scroll](https://github.com/AndreasHad04/pherc139-unrolled), by AndreasHad04, came out on December 23, 2026. It has 118 turns with 11,853 cm², in the 9.4 µm scan.
+![Nine level cuts through the whole roll of PHerc. 0139, from its upper edge to its lower one. In each, every turn is a line in its own colour, and the lines follow the crushed sheets round every bend](nine_cuts.jpg)
 
-**It took two repairs.** Counted slab by slab, the crushed part loses turns where sheets are pressed together, and the parts below it were one to five turns off as well. The checks that DETOUR had then did not notice. But a turn keeps its amount of papyrus over the whole height of a scroll, so the [barcode](how-it-works.md) can say which turn at one height is which turn at another. We took off what all turns have in common in the same direction, compared the heights with each other, and gave the places where they disagree back to the count, as links between them. We did that twice.
+*Nine level cuts through the scroll, 1.0 to 16.3 cm below its upper edge, all to one scale. The colours follow each other from turn to turn. Grey: papyrus on no turn. The published layers end at 6.7 cm.*
+
+**It took three steps.** Counted slab by slab, the crushed part loses turns where sheets are pressed together, and the parts below it were one to five turns off as well. The checks that DETOUR had then did not notice. But a turn keeps its amount of papyrus over the whole height of a scroll, so the [barcode](how-it-works.md) can say which turn at one height is which turn at another. We took off what all turns have in common in the same direction, compared the heights with each other, and gave the places where they disagree back to the count, as links between them. We did that twice.
 
 That left patches where the count was one or two turns off on a part of the circle only. Neighbouring heights often share such a mistake, and then they hide it from each other. So we judged every block of heights only by the heights outside it. Then we looked at the scroll in 144 steps of 1.2 mm, and solved for all of them at once where the numbers should change: in 22 larger patches, and in some small ones. With these as hints we counted every slab again from its sheets, twice. Now all heights together agree better: their score is 18,509, and it was 16,704. And the sheets are torn less: what the count pays for torn sheets fell from 106.4 to 104.7 million, although the sheets had no say in where the patches are. The published layers lie on the turns as they did before.
 
-The first repair is a script of ours. The second one `detour-roll` now makes by itself, and we have measured [how well](#how-well-detour-mends-its-own-count).
+All of that was done in two parts, the top 7.7 cm and the 9.6 cm under them, and where they met 11% of the papyrus on the turns 8 to 67 changed its number. So in the third step we laid the whole height out once more in one piece, nine slabs of 19 mm, and counted it all together, with the numbers of the two parts as hints: 4.9 million patches in one exact optimisation, with 51.6 million wishes about how many turns lie between them. Over each of the eight borders between the slabs 96% to 98% of the links now hold. 7.7 cm below the top it is 97%. Then `detour-roll` compared all heights with each other, as it does after every count, and found nothing left to mend.
 
-**How sure are these numbers?** Hardly any published piece can check them down there, so the scroll has to do it itself.
+The first step is a script of ours, and so is the part of the third that carries the numbers over. The second one `detour-roll` makes by itself, and we have measured [how well](#how-well-detour-mends-its-own-count).
 
-- **Every centimetre of height against every other one.** With this comparison `detour-roll` now checks every count, and we [tried it where the mistakes are known](#how-well-detour-finds-its-own-mistakes). On the turns 8 to 67 of the final count it names nothing. That alone is not enough, because it had named nothing there before the second repair either. But our finer look at every 1.2 mm now asks for no more changes, except at three tiny places next to the core. Only the lowest 2 cm are less sure. There the heights agree on the turns 12 to 43, and mostly to turn 55.
-- **Further out it doubts two places:** the turns 68 to 75 in the lowest 3.8 cm, and 68 to 71 in the top 1.9 cm. It says that they are numbered one too low. We counted these slabs again, once with the numbers that it proposes and once without. With its numbers the sheets are torn more, and all heights together agree less. So these are probably false alarms.
-- **Is a whole turn missing at every height?** Around turn 70 the next sheet is further away than usual in most slabs, so DETOUR might have lost a turn there. If it did so at every height, no comparison of the heights would show it. So we counted all nine slabs again with one more turn somewhere between the turns 62 and 84, and with two. Taken together the sheets are torn more, and the heights agree less (a score of 18,240 against 18,401). Two of the nine slabs would rather take the extra turn. Further out than turn 84 neither the sheets nor the heights can say much.
-- **Step by step from edge to edge.** We also compared every 5 mm of height with the next 5 mm, in 35 steps. On the turns 8 to 90 the barcode can tell at 89% of the places, and 99.6% of these keep their number.
-- **The [glued joins](#the-sheets-it-was-glued-from)** stand at the same places of the strip at every height, out to turn 56. The barcode reads the amount of papyrus too, so this check is not fully independent.
-- **The title** is the only published piece that crosses from the upper part into the lower. It lies on the turns 11.5 to 13.9. Below the border 95% of the points that we can place lie on one sheet. Above it, in the last 5 mm of the upper part, only 39% have the number that fits. 48% are one turn too low there, and 13% two. So near the core the two parts do not fit together everywhere, and this place was too small for the comparison of the heights to notice.
-- **The border between the two parts.** They were laid out one by one, and the comparison above works in steps of 5 mm. So we also followed the sheets straight over the border, 7.7 cm below the top. On the turns 8 to 67 89% of the papyrus keeps its number there. 11% gets one that is one too high or too low, most often on the turns 33 to 38 and 44 to 67. On the turns 68 to 74 more than half of it does. This is the weakest place of the strip.
-- **Where it is weak.** Beyond turn 75 the comparison can tell less and less, and from turn 96 on hardly anything. And where the crushed part is tangled, lines are missing or were filled in.
+**How sure are these numbers?** Hardly any published piece can check them down there. Two checks come from outside, and in the others the scroll checks itself.
+
+- **Another unrolling gives the same numbers out to turn 65.** AndreasHad04's unrolling was made by another way, in the 9.4 µm scan. We laid its points on our surfaces with the official map between the two scans. Of its 1.2 million points within 28 µm of our turns 5 to 65, 89% have the same number, and 98% are at most one turn off. It is 90% to 98% in the top 9.6 cm, 77% in the next two centimetres, where the roll is crushed, 86% to 88% below them, and 66% in the lowest two.
+- **Further out than turn 70 no two unrollings agree.** DETOUR counts 111 turns, pherc139-unrolled 118, SpiraFolia 120 and sheetwalk 129. Nobody has counted these turns by hand, so nobody knows who is right. Two of our own checks say that DETOUR has too few there: when we asked each slab whether one more turn near turn 70 would suit it, two of nine said yes, and a slab counted by itself finds one or two more turns outside turn 70 than the whole count does.
+- **[Along fibres that people traced by hand](#along-fibres-that-people-traced-by-hand)** it keeps fewer of them on one turn than the two other unrollings do.
+
+- **Every centimetre of height against every other one.** With this comparison `detour-roll` now checks every count, and we [tried it where the mistakes are known](#how-well-detour-finds-its-own-mistakes). It names one place: the turns 64 to 71 in the lowest 1.9 cm. There it says that they are numbered one too low, and in the last 9 mm two. The other unrolling says so too. We left it as it is, because nothing in this count is set by hand. The first 1.3 mm at the upper edge are ragged, and there most sheets don't keep their number from one row of points to the next.
+- **The published layers** lie on it as they did on the second count: 36 of the 37 mostly on the turn of their own number, and 73% of their points.
+- **The [glued joins](#the-sheets-it-was-glued-from)** stand at the same places of the strip above and below the height where the two parts met. At the 21 joins of the top 7.7 cm, out to turn 67, the 9.6 cm below have more papyrus too, by 0.98 spreads. At random places it was never as much in 200,000 tries. The barcode reads the amount of papyrus too, so this check is not fully independent.
+- **The title** is the only published piece that crosses the height where the two parts met. It lies on the turns 13.6 to 16.0, and 97% of the points that we can place lie on one sheet, 98% below that height and 95% above it. With the two parts it was 39% above it.
+- **Where the two parts met,** 7.7 cm below the top, the numbers now go straight on, as far as two witnesses can tell. The first is a slab that we counted by itself across that height. It disagrees with the whole count on 12% of the papyrus of the turns 8 to 67. The second is AndreasHad04's unrolling. Where the first two disagree it sides with the whole count on 93% of the papyrus, so most of these mistakes are the single slab's own. From just above that height to just below it, DETOUR's numbers and those of the other unrolling stay in step on 98% of the papyrus of these turns. With the two parts it was 95%. At other heights it is 91% to 100% above the crushed part and 84% to 96% below it. The worst place is in the crushed part, 10.6 cm down, with 68%.
+- **Where it is weak.** Beyond turn 70, in the lowest 2 cm, and where the crushed part is tangled: there lines are missing or were filled in.
+
+The turn that is number 50 here is 48 in the second count and 53 in the first. The next five sections use the numbers of the second count, as their pictures do.
 
 ### Below the published layers
 
@@ -213,7 +251,7 @@ We claim no letters here, and no papyrologist has looked. Nor is this the first 
 
 ### The lowest part of the scroll
 
-Argus V3 has read 29 turns at the bottom of the scroll, one outside the other, each over the lowest 5.7 cm. They were cut before the repairs, and lie on the turns 34 to 67 of the final count.
+Argus V3 has read 29 turns at the bottom of the scroll, one outside the other, each over the lowest 5.7 cm. They were cut before the repairs, and lie on the turns 34 to 67 of the second count.
 
 **Is there writing on them?** When we fixed the measurements below we had looked at five of these surfaces. The other 24, read later, are a blind test.
 
@@ -222,10 +260,27 @@ Argus V3 has read 29 turns at the bottom of the scroll, one outside the other, e
 *a: one of the first five, 86 by 69 mm, down to its lowest papyrus. Dark is what Argus V3 takes for ink. b: the share of the papyrus with strong ink at each height, for the first five together (bars) and for each of them alone (lines). The tinted zone lies 1 to 2 cm above the lowest papyrus.*
 
 - **The strokes stand in rows.** Pieces of a turn that lie 1 to 3 cm apart have their ink at the same heights, and again 4.7 mm further up or down. That is the line distance of the published text. The 24 blind ones together score 0.40. With the pieces moved up or down at random the score is 0 ± 0.02, and in 100,000 tries it never passes 0.08. All 29 score 0.39. The turns with plain writing in the top part, the found column and three outer turns, reach 0.57. But the score alone proves nothing: three turns with blotches and no writing reach 0.34. What they lack is the right distance: theirs is 5.3 mm.
-- **Not every turn shows them by itself.** Taken alone, 24 of the 29 do better than chance does once in 100 tries. Four are weaker, at once in 26 to 64 (the turns 41, 49, 61 and 67 of the final count). One of the blind ones, turn 66, shows no rows at all.
+- **Not every turn shows them by itself.** Taken alone, 24 of the 29 do better than chance does once in 100 tries. Four are weaker, at once in 26 to 64 (the turns 41, 49, 61 and 67 of the second count). One of the blind ones, turn 66, shows no rows at all.
 - **Below the rows there is less ink,** as in the lower margin of a book roll. From 1 to 2 cm above the lowest papyrus 8.0% of the papyrus carries strong ink, and from 2.5 to 6.5 cm 15.9%. 27 of the 29 show it. It was plainer on the first five (2.1% against 12.2%) than it is on the 24 blind ones (9.3% against 16.7%). The four turns with plain writing, whose surfaces end in the middle of the text, show nothing of the kind: 24.7% in the same zone above their lower edge, and 22.4% further up. In the last centimetre, at the broken edge, there are dark blotches again.
 
 We claim no letters here, and no papyrologist has looked.
+
+### Another unrolling shows the same strokes
+
+AndreasHad04 unrolled this scroll by another way, in the 9.4 µm scan, and read it with other ink models: the scroll team's own one on the 2.4 µm scan, Reader V3 and KALAMOS S. If the strokes in the last three sections came from our surfaces or from our ink model, that unrolling would not show them. We laid its ink maps on our surfaces by their place in the scan, and compared all 93 pieces:
+
+![The same turn of the crushed middle from two unrollings: rows of dark strokes at the same places in both. Beside it, how fast the agreement falls when one of the two pictures is moved](two_unrollings.jpg)
+
+*a: turn 63 in the crushed middle. Left: unrolled by DETOUR and read with Argus V3. Right: unrolled by AndreasHad04 and read with three other ink models. b: the frames in a, larger. c: how well the two agree when one is moved, up and down or along the lines. Thin lines are single turns, thick ones the medians of the three parts. Ink maps: AndreasHad04, CC BY-NC 4.0.*
+
+| | Pieces | Correlation at the same place | Median | Moved by more than 1.5 mm, at most |
+|---|---|---|---|---|
+| below the published layers | 44 | 0.47 to 0.78 | 0.67 | 0.26 |
+| the crushed middle | 20 | 0.54 to 0.72 | 0.67 | 0.24 |
+| the lowest part | 29 | 0.59 to 0.73 | 0.69 | 0.20 |
+
+- **The strokes stand at the same places.** We tried every shift up to 10.5 mm. On each of the 93 pieces the two pictures agree best where they lie at the same place in the scan, to within 0.11 mm. So the strokes come neither from DETOUR's surfaces nor from one ink model.
+- **It is no proof of letters.** These models have all learned from the same published text, and they may take the same fibres or cracks for ink. The innermost pieces, where we see only blotches, agree nearly as well, with 0.47 to 0.63.
 
 ### The sheets it was glued from
 
@@ -239,7 +294,7 @@ A papyrus roll was made of many sheets, glued side by side. Where two of them ov
 
 - **The top part has 19 joins,** between turns 19 and 65. 45 places stand out along its strip, and 17 pairs of them lie 170 mm apart, give or take 8. With as many places at random the commonest distance typically has 9 pairs, and in 4,000 tries never more than 14. Of the 18 gaps between the joins 15 are 169.5 ± 4 mm long. The other three are 153, 156 and 278 mm. In the long one another strong place stands 120 mm from one join and 159 mm from the other, so two of the sheets may have been narrower.
 - **The rest of the scroll has them at the same places.** Below the top part, through the crushed middle and down to the lower edge, there is more papyrus at these 19 places too: by 1.13 spreads in the mean, where 19 places at random have 0.0 ± 0.12. In 200,000 tries they never come near it. The mean over the joins is above the rest in every one of the 36 bands of 5 mm between the two edges of the scroll. And if the numbers there might be off by whole turns, the joins say by how many: by none, at all 19.
-- **Is that only because the barcode helped with the repairs?** It could be, since it reads the amount of papyrus too. So the script also takes the count of the lowest part as it was before any repair. There the number of a turn may be off by whole turns, but not its direction from the axis. If it may be off, the joins fit there as well, and better than at random directions in all of 20,000 tries that had the same freedom. They even say by how much that count was off: two turns too many inside turn 33, one too many from there to turn 52, one too few at turns 54 and 56. At 11 of these 14 joins that is just what the final count says. Further out, where the lowest part shows the joins less clearly, the two agree at one of five.
+- **Is that only because the barcode helped with the repairs?** It could be, since it reads the amount of papyrus too. So the script also takes the count of the lowest part as it was before any repair. There the number of a turn may be off by whole turns, but not its direction from the axis. If it may be off, the joins fit there as well, and better than at random directions in all of 20,000 tries that had the same freedom. They even say by how much that count was off: two turns too many inside turn 33, one too many from there to turn 52, one too few at turns 54 and 56. At 11 of these 14 joins that is just what the second count says. Further out, where the lowest part shows the joins less clearly, the two agree at one of five.
 - **What it is good for.** The joins are a ruler inside the roll. They can check a count without ink and without any published piece, also between two parts that do not touch. The script does it for any count that `detour-roll` wrote, but DETOUR does not do it by itself yet.
 - **What is open.** Further out than turn 58 the joins are not clear in the lowest 4 cm, and further out than turn 66 we do not see them at all. In the scan itself a doubled sheet is plain to see at some of them, but an automatic measurement of the thickness at ten of them did not settle it. In the sealed PHerc. 0211 a few places stand out at every height, but they are not evenly spaced.
 
@@ -431,25 +486,25 @@ The third question is for those: does a turn look the same at every height? DETO
 
 A place is four turns by a quarter of the circle by 9.6 mm of height. In each of the seven counts one slab of 19 mm has the numbers that it gets when it is counted alone, moved by up to three turns, and all other heights have those of our count after [the first repair](#the-whole-scroll-from-edge-to-edge). PHerc. 1447 is a sealed scroll of which we counted 3 cm, just enough for three heights. There we moved one height at a time by one or two turns, 16 turns wide. Further in only two of its three heights can be compared, and of two that differ nobody can say which one is right. So DETOUR says nothing there. It also misses mistakes that stay within a part of the circle. In one of our trials a patch on a quarter of it, one turn off in 19 mm of the height, went unnamed. And in our count of the whole scroll it named none of the 22 patches that the second repair mended. What it knows about papyrus it has learned from PHerc. 0139.
 
-**It can raise a false alarm, too.** On [the whole of PHerc. 0139](#the-whole-scroll-from-edge-to-edge) it names the turns 68 to 75 in the lowest 3.8 cm, and 68 to 71 in the top 1.9 cm, as one too low. At first we believed it, because the barcode of these turns does look like that of the next turn there. Then we counted these slabs again, once with the numbers that it proposes and once without. With its numbers the sheets are torn more in all three slabs, and all heights together agree less. So the numbers stay as they are. Further out than turn 67, take what it says as a question. Nothing that we have read lies in either place.
+**It can raise a false alarm, too.** On our second count of [the whole of PHerc. 0139](#the-whole-scroll-from-edge-to-edge) it named the turns 68 to 75 in the lowest 3.8 cm, and 68 to 71 in the top 1.9 cm, as one too low. At first we believed it, because the barcode of these turns does look like that of the next turn there. Then we counted these slabs again, once with the numbers that it proposes and once without. With its numbers the sheets are torn more in all three slabs, and all heights together agree less. So the numbers stayed as they were. But [the unrolling by AndreasHad04](#the-whole-scroll-from-edge-to-edge) has more turns than DETOUR out there, so the alarm may have been right after all. Nothing that we have read lies in either place. In the count in one piece it names only the turns 64 to 71 in the lowest 1.9 cm. Further out than turn 63, take what it says as a question.
 
 ## How well DETOUR mends its own count
 
-Since version 0.3.0 `detour-roll` [puts right by itself](how-it-works.md) what most heights of a scroll say against one of them. We held it against counts of PHerc. 0139 with known mistakes. "Final" means [our count after both repairs](#the-whole-scroll-from-edge-to-edge):
+Since version 0.3.0 `detour-roll` [puts right by itself](how-it-works.md) what most heights of a scroll say against one of them. We held it against counts of PHerc. 0139 with known mistakes. The numbers held to be right are those of our second count after [both repairs](#the-whole-scroll-from-edge-to-edge):
 
-| The count that it starts from | Turns 8 to 67 with their final number, before → after | Turns 68 to 99 |
+| The count that it starts from | Turns 8 to 67 with their right number, before → after | Turns 68 to 99 |
 |---|---|---|
 | the whole scroll as it was before our second repair | 93.0 → 97.7% | 99.3 → 99.5% |
 | its top 7.7 cm alone | 97.7 → 99.3% | 99.1 → 99.1% |
 | its lower 9.6 cm alone | 91.1 → 91.2% | 99.2 → 99.8% |
 | the lowest 5.7 cm alone, before any repair | 52.2 → 52.2% | 0.0 → 0.0% |
-| the final count, which is right by this measure | 100.00 → 99.97% | 100.00 → 100.00% |
-| the final count, but the slab 0 to 1.9 cm below the top as it is when counted alone | 94.5 → 98.9% | 94.2 → 94.1% |
-| the final count, but the slab 3.8 to 5.8 cm below the top as it is when counted alone | 93.6 → 99.6% | 94.1 → 94.5% |
-| the final count, but the slab 5.8 to 7.7 cm below the top as it is when counted alone | 91.4 → 98.4% | 85.5 → 85.1% |
-| the final count, but the slab 7.7 to 9.6 cm below the top as it is when counted alone | 91.1 → 95.7% | 82.7 → 82.6% |
-| the final count, but the slab 11.5 to 13.4 cm below the top as it is when counted alone | 93.8 → 97.0% | 86.7 → 86.1% |
-| the final count, but the slab 13.4 to 15.4 cm below the top as it is when counted alone | 94.0 → 94.8% | 90.4 → 89.1% |
+| the second count, which is right by this measure | 100.00 → 99.97% | 100.00 → 100.00% |
+| the second count, but the slab 0 to 1.9 cm below the top as it is when counted alone | 94.5 → 98.9% | 94.2 → 94.1% |
+| the second count, but the slab 3.8 to 5.8 cm below the top as it is when counted alone | 93.6 → 99.6% | 94.1 → 94.5% |
+| the second count, but the slab 5.8 to 7.7 cm below the top as it is when counted alone | 91.4 → 98.4% | 85.5 → 85.1% |
+| the second count, but the slab 7.7 to 9.6 cm below the top as it is when counted alone | 91.1 → 95.7% | 82.7 → 82.6% |
+| the second count, but the slab 11.5 to 13.4 cm below the top as it is when counted alone | 93.8 → 97.0% | 86.7 → 86.1% |
+| the second count, but the slab 13.4 to 15.4 cm below the top as it is when counted alone | 94.0 → 94.8% | 90.4 → 89.1% |
 
 On 3 cm of the sealed PHerc. 1447 nobody knows the right numbers, but its heights agree with each other. There the command must do no harm. It compared the innermost 36 turns, changed nothing, and wrote the same 103 turns as before.
 
@@ -457,7 +512,7 @@ The whole command, run anew on the top 7.7 cm, gave 1.3% of the papyrus another 
 
 What these numbers don't show:
 
-- **The final count is no ground truth.** We made it from the same idea with a longer chain of scripts. So the table shows that the command does that work, not that every number is true. The published layers and the [glued joins](#the-sheets-it-was-glued-from) are what speaks for the final count from outside.
+- **The second count is no ground truth.** We made it from the same idea with a longer chain of scripts. So the table shows that the command does that work, not that every number is true. The published layers and the [glued joins](#the-sheets-it-was-glued-from) are what speaks for the second count from outside.
 - **It can't help where most heights share a mistake.** The lowest 5.7 cm before any repair are such a case: all of its three slabs had lost turns, and the command left them as they were.
 - **It can make a turn worse.** A height that is right can be outvoted by others that share a mistake. Therefore an area only gets new numbers if they tear the sheets by at most 90% of what they mend. We chose this limit on PHerc. 0139 too.
 - **It hardly helps far outside.** There the turns of PHerc. 0139 look too different from height to height. From turn 68 on the trials ended between 1.3 points worse and 0.7 points better than they began.
@@ -466,6 +521,8 @@ What these numbers don't show:
 ## Where it still fails
 
 - **Near the core.** In PHerc. Paris 4 a thick sheet splits in two near the core for half a turn, and DETOUR counts it twice. All turns outside it are then one too high on that side.
+- **In sectors.** Where the count goes wrong it does so on a part of the way round, over some turns and some of the height, and it can go wrong both ways: a turn is lost where sheets are pressed together, and one is counted twice where a sheet has split. [Four heights of PHerc. Paris 4](#side-by-side-with-other-tools) show how far this goes.
+- **Far out.** Outside turn 70 of PHerc. 0139 [no two unrollings agree](#the-whole-scroll-from-edge-to-edge), and most of what we know says that DETOUR has too few turns there.
 - **Where whole turns are pressed together.** The middle of PHerc. 0139 is crushed. We counted 3.8 cm of it by themselves (z 26,500 to 42,200). Where that part meets the published layers its numbers fall behind them, by two turns near w034 and by one or two more near w050. The [barcode](how-it-works.md) of whole slabs did not notice. Nor does it help to count the good heights above along with it: in a count of all 8.3 cm (z 7,400 to 42,085) the crushed end pulled them off by a turn from w035 outwards, where the count of the upper 5.7 cm alone is in step with all 37 layers. So if a part of a scroll is crushed, leave it out with `--z0` and `--z1`. The lowest 5.7 cm, below the crushed part, look regular again, and there too DETOUR lost two to five turns. `detour-roll` now compares all heights with each other and [names the larger of these mistakes](#how-well-detour-finds-its-own-mistakes), and [mends](#how-well-detour-mends-its-own-count) what most of them show. It can't help where most heights have lost the same turns, as they had in these lowest 5.7 cm.
 - **Where a roll is crushed from end to end.** DETOUR follows the sheets in level cuts through the scan. [14 cm down in PHerc. 0211](#pherc-0211-nearly-the-whole-scroll) the roll is folded like an accordion: its sheets lie almost level there, and the count loses its place.
 - **Broken papyrus.** Where a fold has ground the sheets to pieces the surface prediction breaks up, and DETOUR leaves a gap. In PHerc. 0125 the dense fan at the upper left and the tip at the lower left are empty.

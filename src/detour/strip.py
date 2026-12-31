@@ -29,7 +29,7 @@ LEAP = 3.0  # times the distance between two points of a turn: where their place
 CLEAN = 2  # pixels round a brighter one in which 0 is no ink. Elsewhere it marks what the model was not shown
 MANY = 10  # pixels of the strip, on each side, in one of the small picture of it
 SMALL = 0.1  # square centimetres that a surface has on a turn at least, for it to count as lying there
-NOBODY, FIRST = 1, 2  # what `whose` holds: 0 where there is no papyrus, 1 where nobody has read it, and the number of the reading from 2 on
+NOBODY, FIRST = 1, 2  # what `whose` holds: 0 where there is no papyrus, 1 where no reading covers it, and the number of the reading from 2 on
 BLACK = np.clip((np.arange(256) / 255 - 0.15) / 0.65, 0, 1).astype(np.float32)
 BLACK = BLACK**2 * (3 - 2 * BLACK)  # how black a pixel is drawn, by how sure the model is that it is ink
 
@@ -200,7 +200,7 @@ class Strip:
     def __init__(self, turns: list[Turn], folder: str, readings: list[Reading], pixel: float):
         """`pixel` is the size of a pixel in millimetres."""
         self.turns, self._folder, self.pixel = turns, folder, pixel
-        # by what `whose` holds: 0 no papyrus, 1 papyrus that nobody has read, 2 read on a published surface, 3 on another only
+        # by what `whose` holds: 0 no papyrus, 1 papyrus that no reading covers, 2 read on a published surface, 3 on another only
         self.kind = np.array([0, 1, *(2 if one.published else 3 for one in readings)], np.uint8)
         self.starts = np.cumsum([0, *(turn.shape[1] for turn in turns)])
         self.tops = [round(turn.top / turn.step * FINE) for turn in turns]
@@ -210,7 +210,7 @@ class Strip:
         for k, begin in enumerate(self.starts[:-1]):
             ink, whose = self._read(k)
             tally(ink, self.kind[whose], BLACK, begin, sums)
-        black, *self.shares = sums / MANY**2  # of papyrus that nobody has read, read on a published surface, on another
+        black, *self.shares = sums / MANY**2  # of papyrus that no reading covers, read on a published surface, on another
         known = self.shares[1] + self.shares[2]
         self.ink = np.where(known >= 0.5, black / np.maximum(known, 0.5), np.nan)  # small
 

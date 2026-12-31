@@ -23,7 +23,7 @@ PIECES = 15.0, 35.0  # millimetres: too short for a distance between columns to 
 def beginnings(ink: np.ndarray, pixel: float) -> np.ndarray:
     """How clearly writing begins at every place along a strip after a blank margin, about -1 to 1, and 0 where too little is read.
 
-    `ink` is the share of ink in every pixel, rows x columns, NaN where nobody has read, and a pixel is `pixel` millimetres wide.
+    `ink` is the share of ink in every pixel, rows x columns, NaN where nothing was read, and a pixel is `pixel` millimetres wide.
     """
     wide, found = ink.shape[1], []
     inside, margin, at = round(INSIDE / pixel), round(MARGIN / pixel), np.arange(wide)

@@ -195,7 +195,7 @@ const S = SCROLL, $ = (id) => document.getElementById(id), limit = (v, low, high
 const TABLE = "#141517", MOUNT = "#35383d", TEXT = "#efebe2", QUIET = "#aeaaa1", HERE = "#ff7b47", SERIF = getComputedStyle(document.documentElement).getPropertyValue("--serif");
 const LAYERS = S.papyrus ? ["readers", "papyrus", "ink"] : ["readers", "ink"], SIZES = 3;
 const PAINT = S.colours.map((colour) => `rgb(${colour})`), KINDS = [
-  { colour: "Grey", long: "that nobody has read", short: "unread", means: "papyrus that nobody has read" },
+  { colour: "Grey", long: "not read here yet", short: "unread", means: "papyrus that is not read here yet" },
   { colour: "Light brown", long: "read on published layers", short: "published", means: "read on a surface that is published" },
   { colour: "Blue", long: "read, in no published layer", short: "unpublished", means: "read, but in no published surface" },
 ];
@@ -446,7 +446,7 @@ function tell() {
   const [x, y] = mark || hover || [view.x, view.y], k = pageAt(x), inside = x >= 0 && x <= S.points && y >= 0 && y <= S.rows, one = inside ? reading(x, y) : 0, there = one ? inScan(x, y) : null;
   say("where", `${title(k)}${S.columns ? `, turn ${turnAt(limit(x, 0, S.points)).toFixed(2)}` : ""}`);
   say("along", `${round(limit(y, 0, S.rows) * S.mm, 1)} mm from the upper edge, ${round(limit(x, 0, S.points) * S.mm / 10, 1)} cm from the outer end`);
-  say("who", one === 0 ? "No papyrus here." : one === 1 ? "Nobody has read this papyrus." : `Read on ${S.readings[one - 2][0]}${S.readings[one - 2][1] ? "." : ", in no published layer."}`);
+  say("who", one === 0 ? "No papyrus here." : one === 1 ? "This papyrus is not read here yet." : `Read on ${S.readings[one - 2][0]}${S.readings[one - 2][1] ? "." : ", in no published layer."}`);
   say("scan", there ? `In the scan: x ${round(there[0])}, y ${round(there[1])}, z ${round(there[2])}` : "");
   for (const id of ["copy-place", "copy-link"]) $(id).disabled = !there;
   $("open").hidden = !S.scan || !there;

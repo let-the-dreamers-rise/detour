@@ -52,7 +52,7 @@ detour-get PHerc0211 -o sealed
 
 Counting the turns of a whole scroll takes hours. Its numbers fit into a few files, so nobody has to count it twice. This loads PHerc. 0211, a sealed scroll of the 2027 Grand Prize, over 15.6 of its 17 cm of height: 98 MB. `detour-get` without a name lists all scrolls that there are, and what is known about their numbers.
 
-The folder is like one that `detour-roll` wrote, and the other commands take it. On which turns do your own pieces of this scroll lie, and which papyrus has nobody traced yet? What does an ink model see on turn 40?
+The folder is like one that `detour-roll` wrote, and the other commands take it. On which turns do your own pieces of this scroll lie, and which papyrus do they leave out? What does an ink model see on turn 40?
 
 ```bash
 detour-where sealed my_patches --published --missing -o addresses
@@ -111,14 +111,14 @@ In a numbered scroll every place on the papyrus has an address: its turn, and ho
 ```
 20260108000000-w041_2026010816: 37.7 cm2, 35% of it at heights that were numbered. Of that part
     60% on one sheet, turn 41.72 to 42.81
-    35% elsewhere, mostly 1 turn further out. It leaves the sheet near 17903, 10704, 14278
+    35% elsewhere, mostly 1 turn further out. It leaves the sheet near 8757, 13430, 14347
     5% with no turn near
     89% the same papyrus as 20260206000000-w042_2026020613
 20260206000000-w042_2026020613: 36.1 cm2, 36% of it at heights that were numbered. Of that part
     51% on one sheet, turn 41.73 to 42.79
-    45% elsewhere, mostly 1 turn further out. It leaves the sheet near 8565, 14213, 16554
+    45% elsewhere, mostly 1 turn further out. It leaves the sheet near 17759, 10310, 16462
     4% with no turn near
-    92% the same papyrus as 20260108000000-w041_2026010816
+    91% the same papyrus as 20260108000000-w041_2026010816
 ```
 
 - **Which turns.** Turn 41.72 is on `t041`, 72% of the way out to `t042`. A piece may go round the scroll many times.
@@ -127,7 +127,7 @@ In a numbered scroll every place on the papyrus has an address: its turn, and ho
 
 `addresses/where.csv` holds the same for every piece, and `addresses/abs_winding.json` holds points on the pieces with their absolute winding numbers. So the spiral fitter can take patches of any origin and know the turn of each one. `--at 11352 16563 15285` says on which turn a single point of the scan lies.
 
-## What nobody has traced yet
+## What the published pieces leave out
 
 ```bash
 detour-where strip --published --missing -o addresses
@@ -136,20 +136,20 @@ detour-where strip --published --missing -o addresses
 `--published` takes every surface of this scroll that the scroll team's catalog lists in the voxels of the same scan. `--missing` turns the question round: which papyrus lies on none of the pieces? For PHerc. 0139 the command reads the 37 published layers and ends with
 
 ```
-Missing: 619.6 of 1050.2 cm2 lie on none of these pieces
+Missing: 616.6 of 1044.7 cm2 lie on none of these pieces
     none lies on turns 1 to 21, 64 to 118
-    turn 60.19 to 64.04: 52.4 cm2, beside 20250223000000-w059_2025022312, 20260210000000-w058_2026021020
-    turn 45.40 to 47.76: 15.6 cm2, beside 20260206000001-w047_2026020613, 20260325000000-w046_20260325, 20260126000000-w045_2026012619, 20260115000000-w044_2026011522 and 1 more
+    turn 60.19 to 64.04: 52.1 cm2, beside 20250223000000-w059_2025022312, 20260210000000-w058_2026021020
+    turn 45.39 to 47.76: 15.8 cm2, beside 20260206000001-w047_2026020613, 20260325000000-w046_20260325, 20260126000000-w045_2026012619, 20260115000000-w044_2026011522 and 1 more
     turn 21.97 to 23.99: 15.2 cm2, beside 20260311000000-w023_202603112281
-    turn 41.09 to 41.39: 1.5 cm2, beside 20250831000000-w040_2025083102, 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260302000000-w039_2026030210
-    turn 42.13 to 42.51: 1.4 cm2, beside 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260112000000-w043_2026011217, 20250831000000-w040_2025083102
+    turn 42.10 to 42.52: 1.5 cm2, beside 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260112000000-w043_2026011217, 20250831000000-w040_2025083102
+    turn 41.08 to 41.40: 1.4 cm2, beside 20250831000000-w040_2025083102, 20260108000000-w041_2026010816, 20260206000000-w042_2026020613, 20260302000000-w039_2026030210
     9 smaller gaps
 ```
 
 - **`addresses/missing/`** holds the papyrus of the gaps, one surface for every turn that has one, cut out of the turns of `strip`, reaching 2 mm onto the pieces beside it, and [laid flat](#lay-surfaces-flat-true-to-size), ready for [`detour-read`](#read-the-ink).
 - **`addresses/missing.csv`** says for every turn how much of it is missing, from where to where, which pieces cover the rest, and which surface holds the missing part. For a turn that no piece touches that is the turn itself, in `strip/turns/`.
 
-The gap of 15.6 cm² beside w047 and w046 is part of a larger one, with [a whole column of writing on it](results.md#papyrus-that-no-published-layer-has).
+The gap of 15.8 cm² beside w047 and w046 is part of a larger one, with [a whole column of writing on it](results.md#papyrus-that-no-published-layer-has).
 
 Name your own pieces as well, `detour-where strip my_patches --published --missing -o addresses`, and the answer is what is left after them: where to trace next.
 
@@ -235,12 +235,12 @@ A scroll was written in columns, side by side along one sheet. So its columns ar
 | `pages/column_01.tifxyz`, … | the surface of every column, [flat and true to size](#lay-surfaces-flat-true-to-size) |
 | `pages/column_01.jpg`, … | the column as a picture, on the same grid with four pixels from point to point (19 µm a pixel), and below it a bar of 1 cm and the name of the scroll. There is none for a column of which less than 2% was read |
 | `banner.jpg` | the whole strip in one long picture, with the number of every column above it |
-| `columns.csv` | from which turn to which every column runs, how wide it is, how much of its papyrus was read on published surfaces, on others only, or by nobody, and how much of its surface is true to size |
+| `columns.csv` | from which turn to which every column runs, how wide it is, how much of its papyrus was read on published surfaces, on others only, or not at all, and how much of its surface is true to size |
 | `readings.csv` | every reading, the turns it lies on, and how much the book takes from it |
 | `turns/t047.tif`, … | the ink on every turn: 0 where nothing was read, and from 1 to 255 how likely it is ink |
-| `turns/t047-reading.tif`, … | whose reading every pixel is: 0 where there is no papyrus, 1 where nobody has read it, and from 2 on the number in `readings.csv` |
+| `turns/t047-reading.tif`, … | whose reading every pixel is: 0 where there is no papyrus, 1 where no reading covers it, and from 2 on the number in `readings.csv` |
 
-On the pages published readings lie on beige, your own on blue, and papyrus that nobody has read is grey.
+On the pages published readings lie on beige, your own on blue, and papyrus that is not read yet is grey.
 
 - **How it finds the columns.** Where the ink begins after a blank strip from top to bottom, a column may begin. DETOUR looks for the distance at which such places follow each other most evenly along the strip, and for the most even row of them. A column that has not been read gets its place from its neighbours, and its number stands in thin type.
 - **If there is no such rhythm,** the command says so and gives every turn a page, `pages/turn_47.tifxyz` and so on. It also cuts the strip into short pieces and joins them in random order, 40 times. If one of these has as even a row as the real strip, the row could be chance, and counts as none.

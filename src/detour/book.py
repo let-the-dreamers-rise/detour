@@ -1,7 +1,7 @@
 """The `detour-book` command: puts everything that was read of a numbered scroll in its place, and writes the scroll as a book.
 
 A scroll was written in columns side by side along one sheet, so its columns are the pages of a book. On the numbered turns they
-follow each other as they were written, and the papyrus that nobody has read yet shows. Every page is laid flat, true to size, and is
+follow each other as they were written, and the papyrus that is not read yet shows. Every page is laid flat, true to size, and is
 written as a surface and as a picture. A page for the browser shows the whole strip in one piece, to walk along.
 """
 
@@ -52,7 +52,7 @@ ROW = 300.0  # millimetres of the strip in one row of the contents
 PAPER = 595.0, 842.0  # points of a page of A4, and what is left free round it
 EDGE = 40.0
 WHITE, UNREAD, KNOWN, NEW, INK = (255, 255, 255), (206, 204, 200), (236, 220, 188), (190, 220, 242), (24, 16, 10)
-SAYS = ("read on a published surface", "read on another surface only", "papyrus that nobody has read")
+SAYS = ("read on a published surface", "read on another surface only", "not read here yet")
 LETTERS = 100  # in one line under the title
 THANKS = "Scan and published ink: Vesuvius Challenge, CC BY-NC 4.0"
 
@@ -255,7 +255,7 @@ def run(args) -> dict:
     says = [f"{long:.0f} cm of papyrus, turn {turns[0].number} to {turns[-1].number} from the outside to the inside"]
     if len(apart):
         says[0] = f"{len(pages)} columns of writing, one every {np.median(apart) / 10:.1f} cm, on " + says[0]
-    says.append("{published_cm2:.0f} cm² read on published surfaces, {elsewhere_cm2:.0f} cm² on others only, {unread_cm2:.0f} cm² that nobody has read".format(**total))
+    says.append("{published_cm2:.0f} cm² read on published surfaces, {elsewhere_cm2:.0f} cm² on others only, {unread_cm2:.0f} cm² not read here yet".format(**total))
     notes = [*args.note, *([THANKS] if args.published else [])]
     with open(os.path.join(args.out, "book.pdf"), "wb") as f:
         pdf = Pdf(f, name)
