@@ -37,6 +37,7 @@ jobs:
           test -s ink/t047.jpg && test -s book/book.pdf && test -s book/index.html && test -s book/banner.jpg
           ls book/pages | head -n 6 && ls -d book/pages/*.tifxyz | wc -l
           test "$(ls PHerc0139/turns | wc -l)" -eq 111 && cat addresses139/where.csv
+          test "$(ls -d set/t* | wc -l)" -eq "$(ls strip/turns | wc -l)"
       - name: The other scroll that is numbered already
         run: |
           detour-get PHerc0211

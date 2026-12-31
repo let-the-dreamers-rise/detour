@@ -147,6 +147,30 @@ All these tests take papyrus that people traced as the truth. But how exactly do
 - **What this test can't tell.** It doesn't say whether a turn has the right number. It looks only where all surfaces have the same sheet and its edge is clear under each of them, at 57% to 84% of the patches. It sees no wave that is narrower than 0.6 mm: in the narrow dents of the picture all three surfaces, DETOUR's too, lie above the bottom.
 - **Does DETOUR have an advantage?** It works from a prediction that was made from the 2.4 µm scan, the one that this test reads too. That is why the last row takes the other scan of PHerc. 0139, which this prediction was not made from, and in which pherc139-unrolled was made.
 
+### Surfaces set onto their papyrus
+
+The raw scan can do more than judge. [`detour-snap`](commands.md#set-surfaces-onto-their-papyrus) looks for the written edge of the sheet beside every place of a surface, and moves the surface until it keeps one distance from that edge. It does so for any surface, whoever made it.
+
+To measure the result in the same scan would prove little: we would only learn that the command does what it says. But PHerc. 0139 was scanned twice, once at 78 keV with voxels of 2.4 µm and once at 113 keV with voxels of 9.4 µm. So we set the surfaces in one scan and measured them in the other, with the script of the test above, at 1,718 and 1,605 patches. The scroll team's own map between the two scans carries them over. The command read both scans at about 19 µm, which is its default.
+
+| How far the surface strays, in µm | The 37 published layers | sheetwalk 1.1.0 | pherc139-unrolled | DETOUR 0.4.0 |
+|---|---|---|---|---|
+| As made, measured in the 9.4 µm scan | 18.5 | 12.0 | 10.6 | 10.0 |
+| Set in the 2.4 µm scan, measured in the 9.4 µm scan | **8.0** | **5.6** | **6.0** | **5.6** |
+| As made, measured in the 2.4 µm scan | 18.4 | 11.0 | 11.5 | 9.6 |
+| Set in the 9.4 µm scan, measured in the 2.4 µm scan | **7.8** | **5.8** | **6.5** | **5.5** |
+
+![Above, two strips of the raw CT scan along 18 mm of a published layer, which is drawn as a straight line. As published, the bright papyrus rises and falls across the line. After detour-snap it lies along the line. Below, dots show how far the surfaces of four makers stray from their papyrus, as made and after detour-snap](snap.jpg)
+
+*PHerc. 0139, always measured in the scan that had no part in the setting. Above: layer w032, one of those that people made by hand. The written side of its papyrus is the upper edge of the bright band. We drew twelve pieces of the layers at random, and of all their stretches this is the one whose numbers come nearest to those of the whole test. Scan: Vesuvius Challenge, CC BY-NC 4.0.*
+
+- **Everybody's surfaces come out about equally exact.** As they were made they stray by 10 to 18 µm. Set onto the papyrus, all of them stray by 6 to 8. A part of the rest is the map between the two scans, which is typically off by 7 µm.
+- **Surfaces of different people come to lie on one another.** Two people's surfaces of one sheet lay 8 to 19 µm apart, by the same measure. After both were set, 4 to 7. This we measured with an earlier form of the command.
+- **Beside the scroll team's own tool.** `vc_objrefine`, which VC3D calls to refine a surface, has the same purpose. We ran it with VC3D's default settings on a piece of each of the 37 layers, 6 mm wide and 1.2 mm high, and measured in the scan that neither program had read, at 158 patches. As published the pieces stray by 22.4 µm, after `vc_objrefine` by 14.6, after `detour-snap` by 7.2. Other settings may suit it better. We tried only the default ones, and the opposite direction, which did worse.
+- **Ink reads the same on them, not better.** We read two strips of layer w046 in both scans with Argus V3, once as published and once set. The readings of the two scans agree with r = .892 and .852 as published, and with .887 and .848 as set. The model looks at 0.2 mm of depth, so a shift by 10 or 20 µm hardly matters to it. A single layer of the scan does gain: along one of the strips the step from the brightest layer to the darkest is 41 grey levels instead of 26, since more of the sheet lies in the same layer.
+- **A second scroll.** A part of PHerc. Paris 4 was scanned a second time, too, at 137 keV. We set the surfaces in the first scan and measured them in the second one, at 148 patches. The hand-made segments come from 25.9 µm to 17.3, sheetwalk's windings from 27.9 to 9.5, DETOUR's from 17.3 to 10.9. The way from scan to scan was a trap here. The team's map leads over a third scan and is off by 17 µm, as much as what we want to measure. So we laid cubes of half a millimetre of one scan over the other one at 150 places and fitted a straight map to the shifts. No surface plays a part in it. At places that it had not seen it is off by 5 µm, and by 2 µm across the sheets. It lies in [`benchmarks/paris4_137kev.json`](../benchmarks/paris4_137kev.json).
+- **Limits.** The test sees only places where every surface has its sheet within 56 µm, with a clear edge. It says how closely a surface follows its sheet, and nothing of whether that is the right sheet. The command moves nothing by more than 56 µm, so a surface on the wrong sheet stays there.
+
 ### What we took over from these tools
 
 SpiraFolia, sheetwalk, turncount and pherc139-unrolled are open source under the MIT licence. So we read how the best of them work and tried their ideas on DETOUR. We tried them on PHerc. Paris 4, at the four heights above. An idea had to help there without doing harm at any height.
@@ -614,6 +638,18 @@ The test [against the raw scan](#against-the-raw-scan-itself) takes any surfaces
 ```bash
 python benchmarks/papyrus_edge.py traced=SEGMENTS detour=paris4/turns sheetwalk=WINDINGS@4 \
     --scan $P/volumes/20260411134726-2.400um-0.2m-78keV-masked.zarr --axis paris4/umbilicus.json --heights 60928 61440
+```
+
+The test of [surfaces set onto their papyrus](#surfaces-set-onto-their-papyrus) needs two scans of one scroll. `other_scan.py` carries surfaces from the voxels of one scan into those of the other, by the map in the scroll team's catalog or by one of your own. This sets a part of the 37 published layers in the 2.4 µm scan and measures it in the 9.4 µm scan, in three and a half minutes on four CPU cores and with 3.4 GB to download. It ends with 19.2 µm for the layers as published and 7.9 µm for the set ones, at 949 patches:
+
+```bash
+S=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139
+A=$S/volumes/20260102150214-2.399um-0.2m-78keV-masked.zarr
+B=$S/volumes/20250728140407-9.362um-1.2m-113keV-masked.zarr
+detour-snap $(cat benchmarks/pherc0139_layers.txt) --z0 15600 --z1 17800 -o set
+python benchmarks/other_scan.py layers=benchmarks/pherc0139_layers.txt set=set --scan $A --to $B --heights 4864 4992 \
+    --axis $S/representations/umbilicus/20260102150214-umbilicus-20260826112529.json -o carried
+python benchmarks/papyrus_edge.py layers=carried/layers set=carried/set --scan $B --axis carried/umbilicus.json --heights 4864 4992
 ```
 
 For PHerc. 0139 take the command [for that scroll](commands.md#count-the-turns-of-a-scroll) with `--z0 7400 --z1 31100 --judge judges/without_pherc0139.npz`, and the file `benchmarks/pherc0139_traced.npz`. That judge has learned from the 48-turn sheet of PHerc. Paris 4 alone. The judge that comes with DETOUR has learned from both scrolls. Then see where the 37 published layers lie, in about three minutes and with a download of 0.8 GB, and how evenly the columns follow each other:

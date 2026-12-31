@@ -22,7 +22,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from .catalog import scan_address
 from .numbered import read, scan_of, surfaces
 from .slabs import voxel_size
-from .tifxyz import surface_name
+from .tifxyz import surface_area, surface_name, write_surface
 from .volume import Prediction
 
 LAYERS = 21  # the public ink models for 9 µm scans read 17 layers and were taught on the middle of 21
@@ -45,6 +45,27 @@ def read_surface(folder: str) -> tuple[np.ndarray, float]:
     return points / factor, 1 / meta["scale"][0] / factor
 
 
+def filled_in(folder: str) -> np.ndarray | None:
+    """Which points of a surface on this computer were put in where nothing was seen, None where it does not say."""
+    marks = os.path.join(folder, "filled.tif")
+    return tifffile.imread(marks) > 0 if os.path.exists(marks) else None
+
+
+def write_changed(path: str, folder: str, points: np.ndarray, spacing: float, made_by: str, filled: np.ndarray | None, voxel_um: float | None = None, **more):
+    """Writes what a command has made of the surface in `path`, in voxels of its scan, with the turn and the scan that this surface names.
+
+    The size of a voxel in micrometres is found from the areas that the surface gives, unless it is known."""
+    meta = json.loads(read(path, "meta.json"))
+    scan = scan_of(path, meta)
+    if voxel_um is None and {"area_cm2", "area_vx2"} <= set(meta):
+        voxel_um = (meta["area_cm2"] / meta["area_vx2"]) ** 0.5 * 1e4 * meta.get("coordinates", {}).get("scale_factor", 1)
+    more = {key: meta[key] for key in ("turn", "missing_cm2", "true_to_size", "snapped") if key in meta} | more
+    if scan:
+        more["coordinates"] = {"volume_uuid": scan, "scale_factor": 1.0}
+    prediction, area = meta.get("target_volume", ""), surface_area(points, 2)
+    write_surface(points, folder, spacing, made_by, prediction, 1.0, voxel_um, area, packed="zlib", filled=filled, **more)
+
+
 def normals(points: np.ndarray) -> np.ndarray:
     """Unit normals of a surface that point at its reader: with rows running down the page and columns to the right, out of the page."""
     missing = ~np.isfinite(points[..., 0])
@@ -65,10 +86,25 @@ def between(nodes: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray
     return out
 
 
+@njit(cache=True, nogil=True)
+def brightness(block, x, y, z):
+    """The brightness at a place between the voxels of a block, 0 where the block does not reach."""
+    depth, height, width = block.shape
+    a, b, c = int(np.floor(z)), int(np.floor(y)), int(np.floor(x))
+    if a < 0 or b < 0 or c < 0 or a + 1 >= depth or b + 1 >= height or c + 1 >= width:
+        return 0.0
+    z, y, x = z - a, y - b, x - c
+    value = 0.0
+    for p in range(8):
+        d, e, f = p >> 2, (p >> 1) & 1, p & 1
+        weight = (z if d else 1 - z) * (y if e else 1 - y) * (x if f else 1 - x)
+        value += weight * block[a + d, b + e, c + f]
+    return value
+
+
 @njit(parallel=True, cache=True, nogil=True)
 def look_up(block, low, points, normal, offsets, out):
     """Brightness of `block`, whose first voxel is `low` (x y z), at points moved by each offset along their normals."""
-    depth, height, width = block.shape
     for i in prange(points.shape[0]):
         for j in range(points.shape[1]):
             if not np.isfinite(points[i, j, 0]):
@@ -77,26 +113,18 @@ def look_up(block, low, points, normal, offsets, out):
                 x = points[i, j, 0] + offsets[k] * normal[i, j, 0] - low[0]
                 y = points[i, j, 1] + offsets[k] * normal[i, j, 1] - low[1]
                 z = points[i, j, 2] + offsets[k] * normal[i, j, 2] - low[2]
-                a, b, c = int(np.floor(z)), int(np.floor(y)), int(np.floor(x))
-                if a < 0 or b < 0 or c < 0 or a + 1 >= depth or b + 1 >= height or c + 1 >= width:
-                    continue
-                z, y, x = z - a, y - b, x - c
-                value = 0.0
-                for p in range(8):
-                    d, e, f = p >> 2, (p >> 1) & 1, p & 1
-                    weight = (z if d else 1 - z) * (y if e else 1 - y) * (x if f else 1 - x)
-                    value += weight * block[a + d, b + e, c + f]
-                out[k, i, j] = int(value + 0.5)
+                out[k, i, j] = int(brightness(block, x, y, z) + 0.5)
 
 
 def parts_beside(size, points: np.ndarray, normal: np.ndarray, offsets: np.ndarray) -> set:
     """Indices (z, y, x) of the chunks of a scan within `SEARCH` voxels of points moved by each offset along their normals."""
     at = (points[None] + offsets[:, None, None] * normal[None]).reshape(-1, 3)[:, ::-1]
     low, high = (np.floor((at + away) / size).astype(int) for away in (-SEARCH, SEARCH))
-    found = set()
+    first = low.min(0)
+    beside = np.zeros(high.max(0) - first + 1, bool)
     for step in np.ndindex(*((high - low).max(0) + 1)):
-        found |= set(map(tuple, np.unique(np.minimum(low + step, high), axis=0).tolist()))
-    return found
+        beside[tuple((np.minimum(low + step, high) - first).T)] = True
+    return set(map(tuple, (np.argwhere(beside) + first).tolist()))
 
 
 def rows_between(points: np.ndarray, heights: tuple[float, float] | None, folder: str) -> slice:
@@ -122,13 +150,14 @@ class Flat:
     def normal(self) -> np.ndarray:
         return normals(self.points)
 
-    def layers(self, scan: Prediction, rows: np.ndarray, cols: np.ndarray, offsets: np.ndarray) -> np.ndarray:
-        """Brightness at pixels of the given rows and columns, in layers that lie at each offset along the normals; 0 where there is no surface."""
+    def around(self, scan: Prediction, rows: np.ndarray, cols: np.ndarray, offsets: np.ndarray) -> tuple | None:
+        """What `look_up` needs of the pixels of the given rows and columns: the part of the scan that lies within these offsets along their
+        normals, its first voxel (x y z), where they lie and their normals. None where there is no surface."""
         at = rows * self.step, cols * self.step
         points, normal = between(self.points, *at), between(self.normal, *at)
-        out, seen = np.zeros((len(offsets), len(rows), len(cols)), np.uint8), np.isfinite(points[..., 0])
+        seen = np.isfinite(points[..., 0])
         if not seen.any():
-            return out
+            return None
         few = np.zeros_like(seen)
         few[:: SEARCH // 2, :: SEARCH // 2] = few[-1] = few[:, -1] = True
         few = few & seen if (few & seen).any() else seen
@@ -137,7 +166,13 @@ class Flat:
         reach = np.abs(offsets).max() + 2
         low, high = np.floor(points[seen].min(0) - reach).astype(int), np.ceil(points[seen].max(0) + reach).astype(int)
         block = scan.read(self.level, tuple((int(low[k]), int(high[k]) + 1) for k in (2, 1, 0)), chunks)
-        look_up(block, low.astype(np.float32), points, normal, offsets.astype(np.float32), out)
+        return block, low.astype(np.float32), points, normal
+
+    def layers(self, scan: Prediction, rows: np.ndarray, cols: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+        """Brightness at pixels of the given rows and columns, in layers that lie at each offset along the normals; 0 where there is no surface."""
+        out, found = np.zeros((len(offsets), len(rows), len(cols)), np.uint8), self.around(scan, rows, cols, offsets)
+        if found:
+            look_up(*found, offsets.astype(np.float32), out)
         return out
 
 
@@ -207,13 +242,13 @@ def nearest_level(scan: Prediction, voxel_um: float, um: float) -> int:
     return level
 
 
-def scan_options(p: argparse.ArgumentParser, out: str):
-    """Adds what every command that lays surfaces flat asks for; `out` says what it writes."""
+def scan_options(p: argparse.ArgumentParser, out: str, um: float = UM):
+    """Adds what every command that lays surfaces flat asks for; `out` says what it writes, and `um` how fine it reads the scan by default."""
     p.add_argument("surfaces", nargs="+", help="tifxyz folders in voxels of the scan, or folders of them such as the turns that detour-roll writes")
     scan = "a folder, an https:// address or s3://bucket/key (default: the scan of the scroll team's catalog that the surfaces name)"
     p.add_argument("--scan", help=f"the CT scan that the surfaces belong to: {scan}")
     p.add_argument("-o", "--out", required=True, help=out)
-    p.add_argument("--um", type=float, default=UM, help=f"wanted micrometres per pixel; the nearest level of the scan is taken (default: {UM})")
+    p.add_argument("--um", type=float, default=um, help=f"wanted micrometres per pixel; the nearest level of the scan is taken (default: {um})")
     p.add_argument("--z0", type=float, help="lowest height to lay flat, in voxels of the scan (default: all)")
     p.add_argument("--z1", type=float, help="greatest height")
     p.add_argument("--voxel-um", type=float, help="voxel size of the scan in micrometres, if its name does not say it")

@@ -1,0 +1,10 @@
+{
+  "from": "20260411134726",
+  "to": "20260323153942",
+  "about": "PHerc. Paris 4: from voxels of the 78 keV scan to voxels of the 137 keV scan. Fitted to the two scans alone, with no surface in it: cubes of 0.55 mm of one laid over the other at 150 places. Off by 4.9 µm (median) at places that the fit had not seen; the map of the scroll team's catalog, over a third scan, by 17.5 µm.",
+  "matrix": [
+    [0.9994292719, -0.01271875574, 0.002078020297, -9232.546374],
+    [0.01278072281, 0.9995430188, 0.002829549381, -9901.818608],
+    [-5.739816298e-05, -0.002268957496, 0.9997238423, -42090.3973]
+  ]
+}

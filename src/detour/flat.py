@@ -13,7 +13,6 @@ A place in the plane, and one on the grid, is a complex number here: its column,
 """
 
 import argparse
-import json
 import os
 import sys
 from collections.abc import Iterator
@@ -22,14 +21,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
-import tifffile
 from numba import njit
 from scipy import ndimage as ndi
 from scipy.sparse.linalg import splu
 
-from .layers import read_surface
-from .numbered import read, scan_of, surfaces
-from .tifxyz import surface_area, surface_name, write_surface
+from .layers import filled_in, read_surface, write_changed
+from .numbered import surfaces
+from .tifxyz import surface_name
 
 EVERY = 4  # rows and columns of the grid of which one is a corner of the net: 0.3 mm apart
 LOOSE = 0.01  # what a triangle without papyrus weighs, against 1 for one on papyrus. It has the shape that it has on the grid
@@ -201,27 +199,9 @@ def laid_flat(points: np.ndarray, filled: np.ndarray | None, spacing: float) -> 
 
 def flatten(path: str, out: str) -> tuple[str, float, float]:
     """Writes a surface, here or on the web, laid flat into the folder `out`. Returns its name, and how much of it is true to size and was before."""
-    meta, (points, spacing) = json.loads(read(path, "meta.json")), read_surface(path)
-    marks, name, scan = os.path.join(path, "filled.tif"), surface_name(path), scan_of(path, meta)
-    points, filled, net = laid_flat(points, tifffile.imread(marks) > 0 if os.path.exists(marks) else None, spacing)
-    more = {key: meta[key] for key in ("turn", "missing_cm2") if key in meta}
-    if scan:
-        more["coordinates"] = {"volume_uuid": scan, "scale_factor": 1.0}
-    um = (meta["area_cm2"] / meta["area_vx2"]) ** 0.5 * 1e4 * meta.get("coordinates", {}).get("scale_factor", 1) if {"area_cm2", "area_vx2"} <= set(meta) else None
-    write_surface(
-        points,
-        os.path.join(out, name),
-        spacing,
-        "detour-flat",
-        meta.get("target_volume", ""),
-        1.0,
-        um,
-        surface_area(points, 2),
-        packed="zlib",
-        filled=filled,
-        true_to_size=round(net.true(), 4),
-        **more,
-    )
+    name, (points, spacing) = surface_name(path), read_surface(path)
+    points, filled, net = laid_flat(points, filled_in(path), spacing)
+    write_changed(path, os.path.join(out, name), points, spacing, "detour-flat", filled, true_to_size=round(net.true(), 4))
     return name, net.true(), net.true(before=True)
 
 

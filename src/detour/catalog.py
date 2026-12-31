@@ -8,6 +8,8 @@ import json
 import re
 import zlib
 
+import numpy as np
+
 from .volume import download, web_address
 
 OPEN_DATA = "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com"
@@ -102,6 +104,28 @@ def scan_address(scan_id: str) -> str | None:
             if name == scan_id:
                 return next(iter(_files(scan, "ome-zarr")), None)
     return None
+
+
+def map_between(scan: str, other: str) -> np.ndarray | None:
+    """The team's map from one scan to another one of the same scroll, over further scans where there is no direct one.
+
+    It is a matrix of 4 x 4 that turns x, y, z and 1 in voxels of the first scan into those of the other. None where there is no map.
+    """
+    (_, start, scroll), (_, end, same) = _scroll(scan), _scroll(other)
+    if not scroll or scroll != same:
+        return None
+    steps = {}
+    for here, about in scroll["volumes"].items():
+        for step in about.get("properties", {}).get("transforms") or []:
+            there, matrix = step["to_volume_id"], np.vstack([np.array(step["transformation_matrix"], float)[:3], [0, 0, 0, 1]])
+            steps.setdefault(here, {})[there] = matrix
+            steps.setdefault(there, {})[here] = np.linalg.inv(matrix)
+    found = {start: np.eye(4)}
+    for at in (ways := [start]):
+        for there in steps.get(at, {}).keys() - found.keys():
+            found[there] = steps[at][there] @ found[at]
+            ways.append(there)
+    return found.get(end)
 
 
 def winding_flags(scan: str) -> dict:

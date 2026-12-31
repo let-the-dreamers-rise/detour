@@ -70,6 +70,7 @@ from .turns import Wishes, cost
 from .umbilicus import find_axis
 from .volume import web_address
 from .windings import write_windings
+from .work import Work
 
 CONFIRMED = 0.5  # share of a turn's places in one slab that the other slabs must confirm before it counts as confirmed there
 AROUND = 4  # points of a surface on each side of one, 0.3 mm, by which that one is smoothed; more would even out waves that the papyrus has
@@ -78,57 +79,6 @@ OVERVIEW = 8  # every so many rows, the whole strip is written; its columns lie 
 EVERY = 4  # rows and rays of which one is written as turn numbers for the spiral fitter
 SMALL = 0.1  # square centimetres; a turn of which less was found is not written
 AGAIN = 300  # seconds after which a long count says again how far it is
-
-
-class Work:
-    """The folder of finished steps. It belongs to one set of inputs and refuses another."""
-
-    def __init__(self, folder: str, inputs: dict):
-        self.folder = folder
-        os.makedirs(folder, exist_ok=True)
-        path = self.path("inputs.json")
-        if os.path.exists(path):
-            with open(path) as f:
-                before = json.load(f)
-            other = sorted(k for k in before.keys() | inputs.keys() if before.get(k) != inputs.get(k))
-            if other:
-                raise ValueError(f"{folder} holds a run with another {' and '.join(other)}. Choose another output folder, or delete it.")
-        with open(path, "w") as f:
-            json.dump(inputs, f, indent=2)
-
-    def path(self, name: str) -> str:
-        return os.path.join(self.folder, name)
-
-    def put(self, name: str, **arrays):
-        """Keeps arrays under this name. The file appears once it is complete."""
-        path = self.path(f"{name}.npz")
-        with open(path + ".part", "wb") as f:
-            np.savez(f, **arrays)
-        os.replace(path + ".part", path)
-
-    def keep(self, name: str, make) -> str:
-        """The file that holds the arrays of this name, which `make` returns where there is none yet."""
-        path = self.path(f"{name}.npz")
-        if not os.path.exists(path):
-            self.put(name, **make())
-        return path
-
-    def get(self, name: str, make=None) -> dict:
-        """The arrays of this name, made if there are none yet."""
-        with np.load(self.keep(name, make)) as f:
-            return {k: f[k] for k in f.files}
-
-    def begun(self, name: str) -> tuple | None:
-        """How far a long count was when it was stopped, if it has kept that under this name: its numbers and what its wishes carried."""
-        if not os.path.exists(self.path(f"{name}.npz")):
-            return None
-        kept = self.get(name)
-        return kept["turn"], kept["flow"]
-
-    def drop(self, name: str):
-        """Deletes what was kept under this name, if there is anything."""
-        if os.path.exists(self.path(f"{name}.npz")):
-            os.remove(self.path(f"{name}.npz"))
 
 
 def _mark(turns: dict) -> int:

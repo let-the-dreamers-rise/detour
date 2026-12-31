@@ -180,6 +180,25 @@ A turn of 75 by 57 mm takes about 5 seconds on one CPU core.
 - **Tears.** A place that cannot be laid flat is torn, or has slipped to another sheet. DETOUR lets such places count for less and less, so the sound papyrus beside them keeps its size.
 - **When you need it.** `detour-where --missing` and `detour-book` lay their surfaces flat by themselves. The turns in `strip/turns` stay as they were counted, because they join without a seam: the last column of points of one turn is the first of the next. An ink model reads a flat surface [a little better](results.md#flat-and-true-to-size).
 
+## Set surfaces onto their papyrus
+
+```bash
+detour-snap strip/turns -o set
+```
+
+However a surface was made, by hand or by a program, it waves to and fro beside its sheet by a few hundredths of a millimetre. The scan itself shows where the sheet lies: the side that was written on is an edge, with air in front of it and papyrus behind it. `detour-snap` looks for that edge beside every place of a surface, or for the one at the back where the scan shows that one better. Then it moves the surface along its normals until it keeps one distance from the edge, the one that it has on the whole already. It takes any tifxyz surface that lies in the voxels of its scan, whoever made it, and writes it under its own name, on the same grid of points:
+
+```
+w050: strayed by 12 µm from its papyrus, 89% of which has a clear edge; 95% of it moved by less than 24 µm
+```
+
+- **What it brings.** PHerc. 0139 has two scans. We set surfaces in one of them and measured them in the other. There the 37 published layers, which people made by hand, stray by 18.5 µm from their papyrus before and by 8.0 µm after, and other tools' surfaces come out as exact. [The test](results.md#surfaces-set-onto-their-papyrus). Ink reads the same on them, not better: an ink model looks at 0.2 mm of depth at once. What works layer by layer gains more.
+- **Where the scan shows no edge,** because two sheets touch or the papyrus is worn, a surface moves as its surroundings do, or stays where it is. If less than a tenth of it has a clear edge, it stays as it was, and the command says so.
+- **What it does not do.** It moves nothing by more than 56 µm, so it can't bring a surface from the wrong sheet to the right one. It knows nothing of turn numbers either. A surface that runs through air or cuts across to the next sheet still does.
+- **Cost.** It needs no graphics card. It reads the scan at 19 µm, and surfaces that lie side by side share what they load: a piece 5 mm high of each of the 37 published layers, 0.9 GB of the scan in all, takes a minute and a half on four cores. `--um 9.6` reads it twice as fine. That is eight times as much to load, and on PHerc. 0139 it made the surfaces only about 1 µm more exact.
+- **How to go on.** Give the folder `set` to `detour-read`, `detour-layers` or `detour-flat`. For the commands that take the whole folder `strip`, put the set turns in the place of `strip/turns`.
+- **The scroll team's own tool.** VC3D can refine a surface too, with a program named `vc_objrefine`. It moves every point by itself, by what a small patch of the scan in front of it looks like. [We measured both](results.md#surfaces-set-onto-their-papyrus) on the same pieces of the published layers: `vc_objrefine` brought 22.4 µm down to 14.6, and `detour-snap` to 7.2.
+
 ## Layers for other ink models
 
 `detour-read` needs no layers. For other ink models, or to look at the papyrus layer by layer:
