@@ -211,7 +211,7 @@ def test_fibres_hold_the_count_between_two_cracks(winds, tmp_path, monkeypatch, 
             about = json.load(f)
     assert share["without"] < 0.9
     assert share["with"] > 0.995
-    assert about["map of fibres"] == f"{tmp_path}/fibres.lasagna.json"
+    assert os.path.samefile(about["map of fibres"], f"{tmp_path}/fibres.lasagna.json")
     assert about["slabs"][0]["fibres_parted"] < 0.01
     capsys.readouterr()
     monkeypatch.setattr(roll, "tied", None)  # a run that goes on does not follow the fibres again
