@@ -196,6 +196,14 @@ That is more than a square metre. Another [unrolling of this whole scroll](https
 
 **You can load this scroll:** `detour-get PHerc0139` ([how](commands.md#load-a-scroll-that-is-numbered-already)).
 
+**Whole columns.** A column of this book is as tall as the scroll, and the published layers show its top 6.7 cm. We put every reading in its place on the turns 72 to 13, the scroll team's and our own. That is 3.8 m of the strip, with 51 columns of writing. Of the 5,825 cm² of papyrus there, 1,078 are read on published surfaces and 2,148 on papyrus that none of these surfaces has. 2,600 are not read yet. On the columns 8 to 25 we see rows of strokes from the top edge to the bottom edge. These are six of them:
+
+![Six neighbouring columns of writing of PHerc. 0139, 43 cm wide, from the top edge of the scroll to its bottom edge. Rows of dark strokes stand on them from top to bottom. The upper 6.6 cm are beige, from the published layers, everything below is blue, papyrus of no published layer](columns.jpg)
+
+*The columns 15 to 20 of the whole height, on the turns 60.8 to 55.6 of this count: 655 cm² of papyrus. Beige: the ink pictures that the scroll team has published, 203 cm². Blue: papyrus of no published layer, 309 cm², read with [Argus V3](https://huggingface.co/ruiconte/argus-v3) by ruiconte. Grey: papyrus that is not read. White: no surface.*
+
+No papyrologist has looked at the blue parts yet. We claim rows of strokes there, not letters. AndreasHad04's unrolling shows the columns of this scroll over its whole height too.
+
 **It took three steps.** Counted slab by slab, the crushed part loses turns where sheets are pressed together, and the parts below it were one to five turns off as well. The checks that DETOUR had then did not notice. But a turn keeps its amount of papyrus over the whole height of a scroll, so the [barcode](how-it-works.md) can say which turn at one height is which turn at another. We took off what all turns have in common in the same direction, compared the heights with each other, and gave the places where they disagree back to the count, as links between them. We did that twice.
 
 That left patches where the count was one or two turns off on a part of the circle only. Neighbouring heights often share such a mistake, and then they hide it from each other. So we judged every block of heights only by the heights outside it. Then we looked at the scroll in 144 steps of 1.2 mm, and solved for all of them at once where the numbers should change: in 22 larger patches, and in some small ones. With these as hints we counted every slab again from its sheets, twice. Now all heights together agree better: their score is 18,509, and it was 16,704. And the sheets are torn less: what the count pays for torn sheets fell from 106.4 to 104.7 million, although the sheets had no say in where the patches are. The published layers lie on the turns as they did before.
